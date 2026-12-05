@@ -1,6 +1,8 @@
 import Phaser from 'phaser';
 import { LEVELS, type Box, type Level, type Point } from './levels';
 import { MouseBoss } from './MouseBoss';
+import { PhoneButtons } from './PhoneButtons';
+import { getSettings, shouldShowPhoneButtons } from './settings';
 import {
   BOSS_BOUNCE_SPEED,
   BOSS_HEALTH,
@@ -82,7 +84,10 @@ export class PlayScene extends Phaser.Scene {
   private facing = 1;
   /** When you last started rolling (null = never). */
   private rollStartedAt: number | null = null;
-  private rollButton: Phaser.GameObjects.Text | null = null;
+  /** The on-screen buttons for phones (null if they're turned off). */
+  private phoneButtons: PhoneButtons | null = null;
+  /** How many levels you've beaten this game, for the final score. */
+  private levelsBeaten = 0;
   /** Only boss levels have a boss. */
   private boss: MouseBoss | null = null;
 
@@ -91,7 +96,8 @@ export class PlayScene extends Phaser.Scene {
   }
 
   /** scene.restart({ level: 2 }) sends us here with data.level = 2. */
-  create(data: { level?: number; totalMs?: number; totalSplats?: number }): void {
+  create(data: { level?: number; totalMs?: number; totalSplats?: number; levelsBeaten?: number }): void {
+    this.levelsBeaten = data.levelsBeaten ?? 0;
     this.levelIndex = data.level ?? 0;
     this.totalMs = data.totalMs ?? 0;
     this.totalSplats = data.totalSplats ?? 0;
@@ -159,27 +165,26 @@ export class PlayScene extends Phaser.Scene {
     this.wasd = this.input.keyboard!.addKeys('W,A,D,S,SPACE,SHIFT') as typeof this.wasd;
     this.input.addPointer(2); // let phones use more than one finger
 
-    // Phones and tablets get a button for rolling.
-    this.rollButton = null;
-    if (this.sys.game.device.input.touch) {
-      this.rollButton = this.add
-        .text(this.scale.width - 16, this.scale.height - 16, '🛞 Roll', {
-          fontSize: '24px',
-          color: '#ffffff',
-          backgroundColor: '#000000aa',
-          padding: { x: 14, y: 10 },
-        })
-        .setOrigin(1, 1)
-        .setScrollFactor(0)
-        .setDepth(10)
-        .setInteractive();
-      this.rollButton.on('pointerdown', () => this.tryRoll());
-    }
+    // Phone buttons, if the settings say to show them.
+    const isTouchScreen = this.sys.game.device.input.touch;
+    const showButtons = shouldShowPhoneButtons(getSettings().phoneButtons, isTouchScreen);
+    this.phoneButtons = showButtons ? new PhoneButtons(this) : null;
+
+    // Back to the menu: the Esc key or the ⏸ button.
+    this.input.keyboard!.on('keydown-ESC', () => this.scene.start('MenuScene'));
+    this.add
+      .text(12, 56, '⏸ Menu', {
+        fontSize: '18px',
+        color: '#ffffff',
+        backgroundColor: '#00000088',
+        padding: { x: 10, y: 6 },
+      })
+      .setScrollFactor(0)
+      .setDepth(20)
+      .setInteractive({ useHandCursor: true })
+      .on('pointerup', () => this.scene.start('MenuScene'));
 
     // The camera follows the cheese.
-    this.fitCamera();
-    this.scale.on('resize', this.fitCamera, this);
-    this.events.once('shutdown', () => this.scale.off('resize', this.fitCamera, this));
     this.cameras.main.startFollow(this.player, true, 0.1, 0.1);
 
     // setScrollFactor(0) = stays put on screen when the camera moves.
@@ -194,6 +199,11 @@ export class PlayScene extends Phaser.Scene {
       .setScrollFactor(0)
       .setDepth(10);
 
+    // When the window changes size (like turning a phone sideways), fix things up.
+    this.onResize();
+    this.scale.on('resize', this.onResize, this);
+    this.events.once('shutdown', () => this.scale.off('resize', this.onResize, this));
+
     this.showLevelName();
   }
 
@@ -202,7 +212,7 @@ export class PlayScene extends Phaser.Scene {
     if (this.finished) return;
 
     const body = this.player.body as Phaser.Physics.Arcade.Body;
-    const touch = this.readTouch();
+    const touch = this.phoneButtons?.read() ?? { left: false, right: false, jump: false, rollPressed: false };
     const left = this.keys.left.isDown || this.wasd.A.isDown || touch.left;
     const right = this.keys.right.isDown || this.wasd.D.isDown || touch.right;
     const jump = this.keys.up.isDown || this.wasd.W.isDown || this.wasd.SPACE.isDown || touch.jump;
@@ -212,7 +222,7 @@ export class PlayScene extends Phaser.Scene {
     if (this.startTime === null && (left || right || jump)) this.startTime = now;
     const rollKeys = [this.wasd.SHIFT, this.wasd.S, this.keys.down];
     // (map first, so every key gets checked, then see if any was pressed)
-    if (rollKeys.map((key) => Phaser.Input.Keyboard.JustDown(key)).includes(true)) this.tryRoll();
+    if (rollKeys.map((key) => Phaser.Input.Keyboard.JustDown(key)).includes(true) || touch.rollPressed) this.tryRoll();
     const rolling = isRolling(now, this.rollStartedAt);
 
     // Rolling makes you faster, and you keep rolling even if you let go.
@@ -250,13 +260,14 @@ export class PlayScene extends Phaser.Scene {
     const levelNumber = `Level ${this.levelIndex + 1}/${LEVELS.length}`;
     const cooldown = rollCooldownLeft(now, this.rollStartedAt);
     const roll = isRolling(now, this.rollStartedAt) ? 'ROLLING!' : cooldown > 0 ? `${cooldown}s` : 'ready';
-    let text = `${levelNumber}   Time: ${time}   Splats: ${this.splats}   🛞 ${roll}`;
+    const timer = getSettings().showTimer ? `   Time: ${time}` : '';
+    let text = `${levelNumber}${timer}   Splats: ${this.splats}   🛞 ${roll}`;
     if (this.boss?.awake && !this.boss.defeated) {
       const hearts = '❤️'.repeat(this.boss.health) + '🖤'.repeat(BOSS_HEALTH - this.boss.health);
       text += `\n🐁 Mouse: ${hearts}`;
     }
     this.hudText.setText(text);
-    this.rollButton?.setAlpha(cooldown > 0 ? 0.4 : 1);
+    this.phoneButtons?.setRollReady(cooldown === 0);
   }
 
   /** Start a cheese wheel roll, if it's ready. */
@@ -280,7 +291,7 @@ export class PlayScene extends Phaser.Scene {
     this.bossDoor = this.add.rectangle(arenaStart - 25, (top + bottom) / 2, 30, bottom - top, 0x1f2937);
     this.solids.add(this.bossDoor);
     this.walls.push({ x: arenaStart - 40, y: top, w: 30, h: bottom - top });
-    this.cameras.main.shake(300, 0.02);
+    this.shake(300, 0.02);
     this.showBanner('🚪 SLAM! 🚪\nUse the blue cheese to beat the mouse!');
   }
 
@@ -404,7 +415,7 @@ export class PlayScene extends Phaser.Scene {
     // A big 💥 that grows and fades away.
     const boom = this.add.text(x, y, '💥', { fontSize: '48px' }).setOrigin(0.5);
     this.tweens.add({ targets: boom, scale: 3, alpha: 0, duration: 400, onComplete: () => boom.destroy() });
-    this.cameras.main.shake(200, 0.015);
+    this.shake(200, 0.015);
 
     // Trick a blue cheese into exploding next to the mouse to hurt it!
     if (this.boss && blastHitsBoss({ x, y }, this.boss.sprite)) this.hurtBoss();
@@ -414,19 +425,15 @@ export class PlayScene extends Phaser.Scene {
     return true;
   }
 
-  /** Phones: left third = go left, right third = go right, middle = jump. */
-  private readTouch(): { left: boolean; right: boolean; jump: boolean } {
-    const result = { left: false, right: false, jump: false };
-    const third = this.scale.width / 3;
-    const button = this.rollButton?.getBounds();
-    for (const p of this.input.manager.pointers) {
-      if (!p.isDown) continue;
-      if (button?.contains(p.x, p.y)) continue; // that finger is on the roll button
-      if (p.x < third) result.left = true;
-      else if (p.x > third * 2) result.right = true;
-      else result.jump = true;
-    }
-    return result;
+  /** Shake the screen, unless it's turned off in the settings. */
+  private shake(duration: number, strength: number): void {
+    if (getSettings().screenShake) this.cameras.main.shake(duration, strength);
+  }
+
+  private onResize(): void {
+    this.fitCamera();
+    this.hudText.setPosition(this.scale.width - 16, 16);
+    this.phoneButtons?.layout();
   }
 
   /** Draws a box and gives it a solid physics body. */
@@ -447,7 +454,7 @@ export class PlayScene extends Phaser.Scene {
     this.splats += 1;
     this.makePuddle();
     (this.player.body as Phaser.Physics.Arcade.Body).reset(this.respawn.x, this.respawn.y);
-    this.cameras.main.shake(150, 0.01);
+    this.shake(150, 0.01);
     this.spawnEnemies();
     this.boss?.reset();
   }
@@ -506,23 +513,26 @@ export class PlayScene extends Phaser.Scene {
     const levelMs = elapsedMs(this.time.now, this.startTime);
     const totalMs = this.totalMs + levelMs;
     const totalSplats = this.totalSplats + this.splats;
+    const levelsBeaten = this.levelsBeaten + 1;
     const isLastLevel = this.levelIndex === LEVELS.length - 1;
 
     let words = `🧀 Level ${this.levelIndex + 1} done! 🧀\nTime: ${formatTime(levelMs)}   Splats: ${this.splats}`;
     if (isLastLevel) {
       // The end of the game: add up the final score!
-      const score = calculateScore(LEVELS.length, totalMs, totalSplats);
+      const score = calculateScore(levelsBeaten, totalMs, totalSplats);
+      const beatThemAll = levelsBeaten === LEVELS.length;
       words =
-        `🧀 You beat all ${LEVELS.length} levels! 🧀\n\n` +
-        `Levels beaten:   +${score.levelPoints}\n` +
+        (beatThemAll ? `🧀 You beat all ${LEVELS.length} levels! 🧀\n\n` : `🧀 You beat the last level! 🧀\n\n`) +
+        `Levels beaten (${levelsBeaten}):   +${score.levelPoints}\n` +
         `Speed bonus (${formatTime(totalMs)}):   +${score.timeBonus}\n` +
         `Splats (${totalSplats}):   -${score.splatPenalty}\n` +
         `━━━━━━━━━━━━━━━━\n` +
         `TOTAL SCORE: ${score.total}`;
     }
-    const next = isLastLevel ? 'to play again' : 'for the next level';
-    // After the last level, go back to level 1 and start the totals over.
-    const nextData = isLastLevel ? { level: 0 } : { level: this.levelIndex + 1, totalMs, totalSplats };
+    const next = isLastLevel ? 'for the menu' : 'for the next level';
+    const nextData = { level: this.levelIndex + 1, totalMs, totalSplats, levelsBeaten };
+    // After the last level, go back to the menu. Otherwise, on to the next level!
+    const goOn = () => (isLastLevel ? this.scene.start('MenuScene') : this.scene.restart(nextData));
     this.add
       .text(this.scale.width / 2, this.scale.height / 2, `${words}\n\nTap or press SPACE ${next}`, {
         fontSize: '28px',
@@ -538,8 +548,8 @@ export class PlayScene extends Phaser.Scene {
     // scene.restart() runs create() again, which also cleans up the puddles.
     // (A short wait so a held-down jump key doesn't restart right away.)
     this.time.delayedCall(500, () => {
-      this.input.once('pointerdown', () => this.scene.restart(nextData));
-      this.input.keyboard!.once('keydown-SPACE', () => this.scene.restart(nextData));
+      this.input.once('pointerdown', goOn);
+      this.input.keyboard!.once('keydown-SPACE', goOn);
     });
   }
 }

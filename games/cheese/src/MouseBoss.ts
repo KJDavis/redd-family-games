@@ -1,5 +1,6 @@
 import Phaser from 'phaser';
 import type { Boss } from './levels';
+import { getSettings } from './settings';
 import { BOSS_HEALTH, BOSS_HURT_COOLDOWN_MS, BOSS_MAX_MINIONS, BOSS_SPAWN_MS, BOSS_SPEED } from './rules';
 
 /** What happened when something tried to hurt the mouse. */
@@ -73,7 +74,7 @@ export class MouseBoss {
     if (!this.canBeHurt(now)) return 'missed';
     this.health -= 1;
     this.hurtUntil = now + BOSS_HURT_COOLDOWN_MS;
-    this.scene.cameras.main.shake(250, 0.02);
+    if (getSettings().screenShake) this.scene.cameras.main.shake(250, 0.02);
     if (this.health > 0) return 'hurt';
 
     // Beaten! Spin away and vanish.
