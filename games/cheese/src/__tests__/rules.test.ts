@@ -3,13 +3,16 @@ import { LEVELS } from '../levels';
 import {
   BLAST_RADIUS,
   BOSS_BLAST_RADIUS,
-  MINION_FUSE_MS,
   ROLL_COOLDOWN_MS,
   ROLL_MS,
   PAR_SECONDS,
   POINTS_PER_LEVEL,
   POINTS_PER_SECOND_SAVED,
   POINTS_PER_SPLAT,
+  BIG_CHEESE_BLAST_RADIUS,
+  STOMP_DAMAGE,
+  bigCheeseHits,
+  stompDamage,
   blastHitsBoss,
   calculateScore,
   elapsedMs,
@@ -175,11 +178,6 @@ describe('the mouse boss', () => {
     expect(isStomp(400, -300, 390)).toBe(false);
   });
 
-  it('mini blue cheese explode after 3 seconds', () => {
-    expect(fuseSecondsLeft(0, MINION_FUSE_MS)).toBe(3);
-    expect(shouldExplode(MINION_FUSE_MS, MINION_FUSE_MS)).toBe(true);
-  });
-
   it('gets hurt by explosions close to it', () => {
     expect(blastHitsBoss({ x: 0, y: 0 }, { x: BOSS_BLAST_RADIUS - 1, y: 0 })).toBe(true);
     expect(blastHitsBoss({ x: 0, y: 0 }, { x: BOSS_BLAST_RADIUS + 1, y: 0 })).toBe(false);
@@ -208,5 +206,31 @@ describe('total score', () => {
 
   it('never goes below zero', () => {
     expect(calculateScore(0, 999_999_999, 1000).total).toBe(0);
+  });
+});
+
+describe('stomping a resting mouse', () => {
+  it('counts as 2 hits while it rests', () => {
+    expect(stompDamage(true)).toBe(STOMP_DAMAGE);
+    expect(STOMP_DAMAGE).toBe(2);
+  });
+
+  it('does nothing while it is running around', () => {
+    expect(stompDamage(false)).toBe(0);
+  });
+});
+
+describe('big blue cheese from the ceiling', () => {
+  it('has a bigger blast than the small blue cheese', () => {
+    expect(BIG_CHEESE_BLAST_RADIUS).toBeGreaterThan(BLAST_RADIUS);
+  });
+
+  it('hits things inside the blast, and misses things outside it', () => {
+    expect(bigCheeseHits({ x: 0, y: 0 }, { x: BIG_CHEESE_BLAST_RADIUS - 1, y: 0 })).toBe(true);
+    expect(bigCheeseHits({ x: 0, y: 0 }, { x: BIG_CHEESE_BLAST_RADIUS + 1, y: 0 })).toBe(false);
+  });
+
+  it('reaches a bit further for something big like the mouse', () => {
+    expect(bigCheeseHits({ x: 0, y: 0 }, { x: BIG_CHEESE_BLAST_RADIUS + 30, y: 0 }, 40)).toBe(true);
   });
 });

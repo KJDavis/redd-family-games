@@ -173,24 +173,44 @@ export const BOSS_HEALTH = 10;
 /** How fast the mouse runs back and forth (pixels per second). */
 export const BOSS_SPEED = 140;
 
-/** How often the mouse makes a new mini blue cheese (milliseconds). */
-export const BOSS_SPAWN_MS = 4000;
-
-/** The most mini blue cheeses that can be flying around at once. */
-export const BOSS_MAX_MINIONS = 3;
-
 /** After getting hurt, the mouse can't be hurt again for this long (milliseconds). */
 export const BOSS_HURT_COOLDOWN_MS = 1000;
-
-/** Mini blue cheese: 1.5 times as fast, and only 3 seconds until BOOM. */
-export const MINION_SPEED = ENEMY_SPEED * 1.5;
-export const MINION_FUSE_MS = 3000;
 
 /** How hard the mouse bounces you away when you jump on it or roll into it. */
 export const BOSS_BOUNCE_SPEED = 400;
 
 /** Explosions are extra good at hitting the mouse because it's big. */
 export const BOSS_BLAST_RADIUS = BLAST_RADIUS + 40;
+
+/** The mouse runs around for this long (milliseconds) before stopping to rest. */
+export const BOSS_RUN_MS = 8000;
+
+/** How long the mouse rests. Stomp it now! */
+export const BOSS_REST_MS = 3000;
+
+/** A stomp on a resting mouse counts as this many hits. */
+export const STOMP_DAMAGE = 2;
+
+/** How much a stomp hurts the mouse: only works while it's resting! */
+export function stompDamage(mouseIsResting: boolean): number {
+  return mouseIsResting ? STOMP_DAMAGE : 0;
+}
+
+/* ---------- Big blue cheese from the ceiling ---------- */
+
+/** How often a big blue cheese drops during the boss fight (milliseconds). */
+export const BIG_CHEESE_EVERY_MS = 6000;
+
+/** How long the warning shows before it drops. That's your time to get out of the way! */
+export const BIG_CHEESE_WARNING_MS = 3000;
+
+/** The big blue cheese has a MUCH bigger explosion. */
+export const BIG_CHEESE_BLAST_RADIUS = 130;
+
+/** Does the big blue cheese explosion reach this spot? (extraReach is for big things, like the mouse) */
+export function bigCheeseHits(explosion: Point, target: Point, extraReach = 0): boolean {
+  return distance(explosion, target) <= BIG_CHEESE_BLAST_RADIUS + extraReach;
+}
 
 /**
  * Did you land ON TOP of the mouse (a stomp), or bump into its side?

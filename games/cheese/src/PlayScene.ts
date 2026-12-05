@@ -6,18 +6,18 @@ import { getSettings, shouldShowPhoneButtons, updateSettings } from './settings'
 import type { Device } from './touchLayout';
 import { makeButton } from './ui';
 import {
+  BIG_CHEESE_WARNING_MS,
   BOSS_BOUNCE_SPEED,
   BOSS_HEALTH,
   ENEMY_SPEED,
-  FUSE_MS,
   GRAVITY,
   JUMP_SPEED,
-  MINION_FUSE_MS,
-  MINION_SPEED,
   ROLL_SPEED_BOOST,
   RUN_SPEED,
   START,
+  bigCheeseHits,
   blastHitsBoss,
+  stompDamage,
   calculateScore,
   elapsedMs,
   WORLD_HEIGHT,
@@ -41,11 +41,20 @@ interface Enemy {
   label: Phaser.GameObjects.Text;
   /** When it spotted you (or null if it hasn't yet). */
   spottedAt: number | null;
-  /** How fast it flies, and how long until it explodes. */
-  speed: number;
-  fuseMs: number;
-  /** Mini blue cheeses are the ones the mouse boss makes. */
-  isMinion: boolean;
+}
+
+/** A big blue cheese about to drop from the ceiling. */
+interface BigDrop {
+  x: number;
+  /** The floor it will land on. */
+  floorY: number;
+  /** When it drops. */
+  dropAt: number;
+  falling: boolean;
+  cheese: Phaser.GameObjects.Text;
+  /** The red warning circle on the floor, and the countdown. */
+  warning: Phaser.GameObjects.Ellipse;
+  label: Phaser.GameObjects.Text;
 }
 
 /**
@@ -94,6 +103,8 @@ export class PlayScene extends Phaser.Scene {
   private askingDevice = false;
   /** Only boss levels have a boss. */
   private boss: MouseBoss | null = null;
+  /** Big blue cheeses waiting to drop (or dropping) from the ceiling. */
+  private bigDrops: BigDrop[] = [];
 
   constructor() {
     super('PlayScene');
@@ -146,8 +157,11 @@ export class PlayScene extends Phaser.Scene {
     if (this.level.boss) this.setGoalShowing(false);
 
     this.boss = this.level.boss
-      ? new MouseBoss(this, this.level.boss, solids, (x, y) => this.spawnMinion(x, y))
+      ? new MouseBoss(this, this.level.boss, solids, {
+          dropBigCheese: (x) => this.startBigDrop(x),
+        })
       : null;
+    this.bigDrops = [];
 
     // The player: a cheese emoji with physics!
     this.player = this.add.text(START.x, START.y, '🧀', { fontSize: '40px' }).setOrigin(0.5);
@@ -254,9 +268,10 @@ export class PlayScene extends Phaser.Scene {
 
     if (hasFallen(this.player.y)) this.splat();
     this.updateEnemies();
+    this.updateBigDrops(now);
     if (this.boss) {
       const wasAwake = this.boss.awake;
-      this.boss.update(now, this.player.x, this.enemies.filter((e) => e.isMinion).length);
+      this.boss.update(now, this.player.x);
       if (!wasAwake && this.boss.awake && this.level.boss) this.lockBossRoom(this.level.boss.arenaStart);
     }
 
@@ -300,7 +315,7 @@ export class PlayScene extends Phaser.Scene {
     this.solids.add(this.bossDoor);
     this.walls.push({ x: arenaStart - 40, y: top, w: 30, h: bottom - top });
     this.shake(300, 0.02);
-    this.showBanner('🚪 SLAM! 🚪\nUse the blue cheese to beat the mouse!');
+    this.showBanner('🚪 SLAM! 🚪\nBlast it with blue cheese,\nor stomp it while it rests! 💤');
   }
 
   /**
@@ -314,26 +329,31 @@ export class PlayScene extends Phaser.Scene {
     const now = this.time.now;
     if (now < this.bouncedUntil) return; // already bouncing away
 
+    const resting = boss.isResting(now);
     const stomped = isStomp(body.bottom, body.velocity.y, boss.body.top);
     if (stomped || isRolling(now, this.rollStartedAt)) {
+      // Stomping a RESTING mouse counts as 2 hits!
+      if (stomped) this.hurtBoss(stompDamage(resting));
       // BOING! Fly up and away from the mouse.
       const awayFromMouse = this.player.x < boss.sprite.x ? -1 : 1;
       this.bounceSpeedX = awayFromMouse * BOSS_BOUNCE_SPEED;
       this.bouncedUntil = now + 400;
       body.setVelocityY(-JUMP_SPEED * 0.8);
-    } else if (boss.canBeHurt(now)) {
+    } else if (boss.canBeHurt(now) && !resting) {
       this.splat(); // you walked into it. Ouch!
     }
-    // (While the mouse is blinking after a hit, touching it is safe.)
+    // (Touching the mouse is safe while it rests, or blinks after a hit.)
   }
 
-  private hurtBoss(): void {
+  /** Hurt the mouse. `hits` is how many hits it counts as. */
+  private hurtBoss(hits = 1): void {
     if (!this.boss) return;
-    const result = this.boss.hurt(this.time.now);
+    const result = this.boss.hurt(this.time.now, hits);
+    if (result === 'hurt' && hits > 1) this.showBanner(`STOMP! x${hits} 💥`);
     if (result !== 'defeated') return;
 
-    // You won! The mini blue cheeses fizzle out and the flag appears.
-    for (const enemy of this.enemies.filter((e) => e.isMinion)) this.removeEnemy(enemy);
+    // You won! The big blue cheeses fizzle out and the flag appears.
+    this.clearBigDrops();
     this.setGoalShowing(true);
     this.showBanner('The mouse is beaten!\nGet to the flag! 🏁');
   }
@@ -350,20 +370,6 @@ export class PlayScene extends Phaser.Scene {
       enemy.label.destroy();
     }
     this.enemies = this.level.enemies.map((spot) => this.makeEnemy(spot, 40));
-    for (const enemy of this.enemies) {
-      enemy.speed = ENEMY_SPEED;
-      enemy.fuseMs = FUSE_MS;
-    }
-  }
-
-  /** The mouse boss makes a mini blue cheese: smaller, faster, shorter fuse, and it already sees you! */
-  private spawnMinion(x: number, y: number): void {
-    const minion = this.makeEnemy({ x, y }, 30);
-    minion.isMinion = true;
-    minion.speed = MINION_SPEED;
-    minion.fuseMs = MINION_FUSE_MS;
-    minion.spottedAt = this.time.now;
-    this.enemies.push(minion);
   }
 
   private makeEnemy(spot: Point, size: number): Enemy {
@@ -378,7 +384,7 @@ export class PlayScene extends Phaser.Scene {
     const label = this.add
       .text(spot.x, spot.y - 36, '', { fontSize: '22px', color: '#dc2626', fontStyle: 'bold' })
       .setOrigin(0.5);
-    return { sprite, label, spottedAt: null, speed: ENEMY_SPEED, fuseMs: FUSE_MS, isMinion: false };
+    return { sprite, label, spottedAt: null };
   }
 
   private removeEnemy(enemy: Enemy): void {
@@ -403,12 +409,12 @@ export class PlayScene extends Phaser.Scene {
 
       // It saw you! Fly towards you and count down.
       const msSinceSpotted = this.time.now - enemy.spottedAt;
-      this.physics.moveToObject(sprite, this.player, enemy.speed);
-      label.setPosition(sprite.x, sprite.y - 36).setText(String(fuseSecondsLeft(msSinceSpotted, enemy.fuseMs)));
+      this.physics.moveToObject(sprite, this.player, ENEMY_SPEED);
+      label.setPosition(sprite.x, sprite.y - 36).setText(String(fuseSecondsLeft(msSinceSpotted)));
       // Pulse bigger and smaller, faster as the fuse runs out.
       sprite.setScale(1 + 0.15 * Math.abs(Math.sin(msSinceSpotted / (400 - msSinceSpotted / 20))));
 
-      if (shouldExplode(msSinceSpotted, enemy.fuseMs)) {
+      if (shouldExplode(msSinceSpotted)) {
         const gotYou = this.explode(enemy);
         if (gotYou) return; // you got splatted, so all the enemies just reset
       }
@@ -465,6 +471,71 @@ export class PlayScene extends Phaser.Scene {
     for (const thing of [cover, question, phone, tablet]) thing.setScrollFactor(0).setDepth(30);
   }
 
+  /**
+   * The mouse calls down a BIG blue cheese at this x.
+   * A red warning circle shows on the floor with a 3, 2, 1 countdown. Move!
+   */
+  private startBigDrop(x: number): void {
+    // Find the floor under that spot (just below the sewer roof).
+    const floorY = puddleSpot(x, 150, this.level).y;
+    const warning = this.add.ellipse(x, floorY - 4, 160, 24, 0xef4444, 0.5);
+    this.tweens.add({ targets: warning, alpha: 0.15, duration: 250, yoyo: true, repeat: -1 });
+    const label = this.add
+      .text(x, floorY - 50, '', { fontSize: '32px', color: '#ef4444', fontStyle: 'bold', stroke: '#000000', strokeThickness: 5 })
+      .setOrigin(0.5)
+      .setDepth(5);
+    const cheese = this.add.text(x, 160, '🧀', { fontSize: '80px' }).setOrigin(0.5).setDepth(5);
+    cheese.setTint(0x3b82f6);
+    this.bigDrops.push({ x, floorY, dropAt: this.time.now + BIG_CHEESE_WARNING_MS, falling: false, cheese, warning, label });
+  }
+
+  /** Count down each big drop, then let it fall. */
+  private updateBigDrops(now: number): void {
+    for (const drop of this.bigDrops) {
+      if (drop.falling) continue;
+      if (now < drop.dropAt) {
+        drop.label.setText(String(fuseSecondsLeft(BIG_CHEESE_WARNING_MS - (drop.dropAt - now), BIG_CHEESE_WARNING_MS)));
+        drop.cheese.x = drop.x + Math.sin(now / 30) * 3; // wobble on the ceiling
+        continue;
+      }
+      // DROP!
+      drop.falling = true;
+      drop.label.setText('');
+      drop.cheese.x = drop.x;
+      this.tweens.add({
+        targets: drop.cheese,
+        y: drop.floorY - 30,
+        duration: 250,
+        ease: 'Quad.In',
+        onComplete: () => this.explodeBigDrop(drop),
+      });
+    }
+  }
+
+  private explodeBigDrop(drop: BigDrop): void {
+    this.removeBigDrop(drop);
+    const spot = { x: drop.x, y: drop.floorY - 30 };
+    const boom = this.add.text(spot.x, spot.y, '💥', { fontSize: '96px' }).setOrigin(0.5).setDepth(5);
+    this.tweens.add({ targets: boom, scale: 3, alpha: 0, duration: 500, onComplete: () => boom.destroy() });
+    this.shake(350, 0.025);
+
+    // It can hit the mouse too! (The mouse is big, so it reaches a bit further.)
+    if (this.boss && bigCheeseHits(spot, this.boss.sprite, 40)) this.hurtBoss();
+    if (bigCheeseHits(spot, this.player)) this.splat();
+  }
+
+  private removeBigDrop(drop: BigDrop): void {
+    for (const thing of [drop.cheese, drop.warning, drop.label]) {
+      this.tweens.killTweensOf(thing);
+      thing.destroy();
+    }
+    this.bigDrops = this.bigDrops.filter((d) => d !== drop);
+  }
+
+  private clearBigDrops(): void {
+    for (const drop of [...this.bigDrops]) this.removeBigDrop(drop);
+  }
+
   /** Shake the screen, unless it's turned off in the settings. */
   private shake(duration: number, strength: number): void {
     if (getSettings().screenShake) this.cameras.main.shake(duration, strength);
@@ -498,6 +569,7 @@ export class PlayScene extends Phaser.Scene {
     (this.player.body as Phaser.Physics.Arcade.Body).reset(this.respawn.x, this.respawn.y);
     this.shake(150, 0.01);
     this.spawnEnemies();
+    this.clearBigDrops();
     this.boss?.reset();
   }
 
