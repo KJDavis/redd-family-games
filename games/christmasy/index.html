@@ -1,0 +1,47 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Christmasy vs. the Cheese Plague</title>
+<style>
+/* VOICE: goofy-heroic arcade cartridge. IDEA: a game cabinet bezel around a canvas.
+   PICTURE: the game itself. COLOUR: cheddar yellow, plumber orange, sewer teal.
+   TYPE: Lilita One + system sans. LAYOUT: game first, controls help below. */
+:root{color-scheme:light dark;--bg:light-dark(#2b1d12,#140d08);--ink:#fff3d6;--cheese:#ffc93c}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,sans-serif;overflow-x:clip}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+<link href="https://fonts.googleapis.com/css2?family=Lilita+One&display=swap" rel="stylesheet">
+</head>
+<body>
+<style>
+.wrap{display:flex;flex-direction:column;align-items:center;padding:14px max(3vw,8px) 24px;gap:12px}
+h1{font:400 clamp(24px,4vw,38px)/1.05 "Lilita One",system-ui;margin:0;color:var(--cheese);text-shadow:0 3px 0 #8a4b0f;text-align:center}
+.cab{width:100%;max-width:980px;padding:10px;border-radius:18px;background:linear-gradient(#ffcf4a,#e8a420);box-shadow:0 10px 0 #9a5d12,0 20px 40px #0008}
+canvas{display:block;width:100%;aspect-ratio:800/480;border-radius:10px;background:#000;touch-action:none;image-rendering:pixelated}
+.help{max-width:980px;text-align:center;font-size:14px;opacity:.85}
+.help b{color:var(--cheese)}
+#touch{display:none;width:100%;max-width:980px;justify-content:space-between;gap:12px;user-select:none;-webkit-user-select:none}
+#touch .grp{display:flex;gap:12px}
+#touch button{width:72px;height:72px;border-radius:50%;border:0;font:400 22px "Lilita One",system-ui;color:#3a2108;background:var(--cheese);box-shadow:0 5px 0 #9a5d12;touch-action:none}
+#touch button.big{width:96px;height:96px}
+@media (pointer:coarse){#touch{display:flex}}
+.back{position:absolute;left:10px;top:10px;padding:6px 10px;border-radius:8px;background:#0006;color:var(--ink);font-size:13px;text-decoration:none}
+.back:hover{background:#000a}
+</style>
+<div class="wrap">
+  <h1>Christmasy vs. the Cheese Plague</h1>
+  <div class="cab"><canvas id="game" width="800" height="480"></canvas></div>
+  <div id="touch">
+    <div class="grp"><button data-k="TLeft" aria-label="Left">◀</button><button data-k="TRight" aria-label="Right">▶</button></div>
+    <div class="grp"><button data-k="TShoot" aria-label="Throw">🪠</button><button class="big" data-k="TJump">JUMP</button></div>
+  </div>
+  <p class="help"><b>Move:</b> ← → or A D &nbsp; <b>Jump:</b> Space / ↑ / W (hold to jump higher) &nbsp; <b>Throw plunger:</b> X (with the power-up) &nbsp; <b>Pause:</b> P<br>
+  Stomp cheese-people to cure them, land on toilets to flush out power-ups, grab green antidote vials, and shut off the valve at the end of each level.</p>
+</div>
+<a class="back" href="../../index.html">← All games</a>
+<script type="module" src="./src/main.js"></script>
+</body>
+</html>
