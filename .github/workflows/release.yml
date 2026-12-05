@@ -1,0 +1,28 @@
+name: Release
+
+# Pushing a tag like v1.2.0 builds the game and attaches quest-dist.tar.gz to
+# a GitHub Release. The family site pins a release version and downloads that
+# file at deploy time — so the site only changes when its pin is bumped.
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      - run: npm test
+      - run: npm run build
+      - run: tar -czf quest-dist.tar.gz -C dist .
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "$GITHUB_REF_NAME" quest-dist.tar.gz --generate-notes --title "$GITHUB_REF_NAME"

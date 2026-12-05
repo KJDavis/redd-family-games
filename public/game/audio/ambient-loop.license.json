@@ -1,0 +1,16 @@
+{
+  "file": "ambient-loop.mp3",
+  "title": "Forest Ambience",
+  "author": "Rick Hoppmann (Ludum Dare 29), packaged by FGResources",
+  "source_url": "https://opengameart.org/content/cc0-background-ambience",
+  "download_url": "https://opengameart.org/sites/default/files/Forest_Ambience_0.mp3",
+  "license": "CC0 / Public Domain",
+  "license_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+  "attribution_required": false,
+  "duration_seconds": 44.74,
+  "format": "MP3 (128 kbps, 48 kHz, stereo)",
+  "size_bytes": 716670,
+  "sourced_on": "2026-06-21",
+  "todo_convert_to_ogg": "AmbientAudio.tsx expects /game/audio/ambient-loop.ogg. This MP3 is a fallback per the asset-sourcing task. To convert: brew install ffmpeg && ffmpeg -i ambient-loop.mp3 -c:a libvorbis -q:a 4 ambient-loop.ogg",
+  "loop_seam_notes": "Head/tail 200ms RMS within 9%; boundary samples near zero — should loop without an audible thud at the gain cap of 0.15 used in AmbientAudio.tsx."
+}
