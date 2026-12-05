@@ -3,7 +3,7 @@ import {
   CONTROL_SIZES,
   clampKnob,
   joystickDirection,
-  joystickWantsJump,
+  SMALLEST_TAP_SIZE,
   layoutControls,
   type Device,
 } from '../touchLayout';
@@ -16,17 +16,6 @@ describe('joystickDirection', () => {
 
   it('ignores tiny wiggles', () => {
     expect(joystickDirection(5, 50)).toBe(0);
-  });
-});
-
-describe('joystickWantsJump', () => {
-  it('jumps when you push up', () => {
-    expect(joystickWantsJump(-40, 50)).toBe(true);
-  });
-
-  it('does not jump for a little push up, or a push down', () => {
-    expect(joystickWantsJump(-10, 50)).toBe(false);
-    expect(joystickWantsJump(40, 50)).toBe(false);
   });
 });
 
@@ -51,12 +40,14 @@ const SCREENS: [Device, number, number][] = [
 
 describe.each(SCREENS)('controls on a %s that is %i x %i', (device, width, height) => {
   const spots = layoutControls(device, width, height);
-  const { joystickRadius, buttonRadius } = CONTROL_SIZES[device];
+  const { joystickRadius, jumpRadius, rollRadius } = CONTROL_SIZES[device];
+  const distance = (a: { x: number; y: number }, b: { x: number; y: number }) => Math.hypot(a.x - b.x, a.y - b.y);
 
   it('fit on the screen', () => {
     for (const [spot, radius] of [
       [spots.joystick, joystickRadius],
-      [spots.roll, buttonRadius],
+      [spots.jump, jumpRadius],
+      [spots.roll, rollRadius],
     ] as const) {
       expect(spot.x - radius).toBeGreaterThanOrEqual(0);
       expect(spot.x + radius).toBeLessThanOrEqual(width);
@@ -65,15 +56,42 @@ describe.each(SCREENS)('controls on a %s that is %i x %i', (device, width, heigh
     }
   });
 
-  it('keep the joystick far away from the roll button', () => {
-    const gap = Math.hypot(spots.roll.x - spots.joystick.x, spots.roll.y - spots.joystick.y);
-    expect(gap - joystickRadius - buttonRadius).toBeGreaterThan(80);
+  it('put the roll button right below the jump button', () => {
+    expect(spots.roll.y).toBeGreaterThan(spots.jump.y);
+    expect(spots.roll.x).toBe(spots.jump.x);
+  });
+
+  it('do not let the jump and roll buttons touch', () => {
+    expect(distance(spots.jump, spots.roll)).toBeGreaterThan(jumpRadius + rollRadius);
+  });
+
+  it('keep the joystick far away from the buttons', () => {
+    expect(distance(spots.joystick, spots.jump) - joystickRadius - jumpRadius).toBeGreaterThan(80);
+    expect(distance(spots.joystick, spots.roll) - joystickRadius - rollRadius).toBeGreaterThan(80);
+  });
+
+  it('do not cover too much of the screen', () => {
+    // The jump + roll stack should take up less than a third of the screen's height.
+    const stackTop = spots.jump.y - jumpRadius;
+    expect(height - stackTop).toBeLessThan(height / 3 + 20);
   });
 });
 
-describe('phone controls', () => {
-  it('are smaller than the iPad ones, so they cover less of the game', () => {
+describe('control sizes', () => {
+  it.each(['phone', 'tablet'] as const)('on a %s, every button is big enough for a thumb', (device) => {
+    const sizes = CONTROL_SIZES[device];
+    expect(sizes.jumpRadius * 2).toBeGreaterThanOrEqual(SMALLEST_TAP_SIZE);
+    expect(sizes.rollRadius * 2).toBeGreaterThanOrEqual(SMALLEST_TAP_SIZE);
+    expect(sizes.joystickRadius * 2).toBeGreaterThanOrEqual(SMALLEST_TAP_SIZE);
+  });
+
+  it('makes jump bigger than roll, since you press it the most', () => {
+    expect(CONTROL_SIZES.phone.jumpRadius).toBeGreaterThan(CONTROL_SIZES.phone.rollRadius);
+    expect(CONTROL_SIZES.tablet.jumpRadius).toBeGreaterThan(CONTROL_SIZES.tablet.rollRadius);
+  });
+
+  it('makes phone controls smaller than iPad ones, so they cover less of the game', () => {
     expect(CONTROL_SIZES.phone.joystickRadius).toBeLessThan(CONTROL_SIZES.tablet.joystickRadius);
-    expect(CONTROL_SIZES.phone.buttonRadius).toBeLessThan(CONTROL_SIZES.tablet.buttonRadius);
+    expect(CONTROL_SIZES.phone.jumpRadius).toBeLessThan(CONTROL_SIZES.tablet.jumpRadius);
   });
 });
