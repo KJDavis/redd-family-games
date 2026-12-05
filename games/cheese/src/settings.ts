@@ -1,3 +1,5 @@
+import type { Device } from './touchLayout';
+
 /*
  * The player's settings, saved in the browser so they're remembered
  * next time. (Only on this device. Nothing gets sent anywhere.)
@@ -10,12 +12,15 @@ export interface Settings {
   phoneButtons: PhoneButtons;
   showTimer: boolean;
   screenShake: boolean;
+  /** Phone or iPad? null = we haven't asked yet. */
+  device: Device | null;
 }
 
 export const DEFAULT_SETTINGS: Settings = {
   phoneButtons: 'auto',
   showTimer: true,
   screenShake: true,
+  device: null,
 };
 
 /** The name we save the settings under in the browser. */
@@ -40,6 +45,7 @@ export function parseSettings(text: string | null): Settings {
     phoneButtons,
     showTimer: typeof saved['showTimer'] === 'boolean' ? saved['showTimer'] : DEFAULT_SETTINGS.showTimer,
     screenShake: typeof saved['screenShake'] === 'boolean' ? saved['screenShake'] : DEFAULT_SETTINGS.screenShake,
+    device: saved['device'] === 'phone' || saved['device'] === 'tablet' ? saved['device'] : DEFAULT_SETTINGS.device,
   };
 }
 

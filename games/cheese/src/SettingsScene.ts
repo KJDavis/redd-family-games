@@ -1,6 +1,8 @@
 import Phaser from 'phaser';
 import { getSettings, nextPhoneButtons, updateSettings, type PhoneButtons } from './settings';
-import { makeButton, makeTitle, redrawOnResize } from './ui';
+import { makeTitle, redrawOnResize, stackButtons } from './ui';
+
+const DEVICE_WORDS = { phone: 'Phone', tablet: 'iPad / Tablet' };
 
 const PHONE_BUTTON_WORDS: Record<PhoneButtons, string> = {
   auto: 'Automatic',
@@ -17,28 +19,40 @@ export class SettingsScene extends Phaser.Scene {
   create(): void {
     this.cameras.main.setBackgroundColor('#7dd3fc');
     redrawOnResize(this);
-    const { width, height } = this.scale;
     const settings = getSettings();
     const onOff = (on: boolean) => (on ? 'ON' : 'OFF');
 
-    makeTitle(this, '⚙️ Settings');
+    const top = makeTitle(this, '⚙️ Settings');
 
-    const top = Math.max(160, height * 0.32);
     // Each button changes its setting, then restart() redraws the screen with the new words.
-    makeButton(this, width / 2, top, `📱 Phone buttons: ${PHONE_BUTTON_WORDS[settings.phoneButtons]}`, () => {
-      updateSettings({ phoneButtons: nextPhoneButtons(settings.phoneButtons) });
+    const change = (newSettings: Parameters<typeof updateSettings>[0]) => {
+      updateSettings(newSettings);
       this.scene.restart();
-    }, 440);
-    makeButton(this, width / 2, top + 80, `⏱️ Show timer: ${onOff(settings.showTimer)}`, () => {
-      updateSettings({ showTimer: !settings.showTimer });
-      this.scene.restart();
-    }, 440);
-    makeButton(this, width / 2, top + 160, `💥 Screen shake: ${onOff(settings.screenShake)}`, () => {
-      updateSettings({ screenShake: !settings.screenShake });
-      this.scene.restart();
-    }, 440);
+    };
+    const deviceWords = settings.device ? DEVICE_WORDS[settings.device] : 'Ask me';
+    stackButtons(
+      this,
+      top,
+      [
+        {
+          label: `📱 Phone buttons: ${PHONE_BUTTON_WORDS[settings.phoneButtons]}`,
+          onClick: () => change({ phoneButtons: nextPhoneButtons(settings.phoneButtons) }),
+        },
+        // Phone or iPad: switches between the two (controls are sized to fit).
+        {
+          label: `📲 Device: ${deviceWords}`,
+          onClick: () => change({ device: settings.device === 'phone' ? 'tablet' : 'phone' }),
+        },
+        { label: `⏱️ Show timer: ${onOff(settings.showTimer)}`, onClick: () => change({ showTimer: !settings.showTimer }) },
+        {
+          label: `💥 Screen shake: ${onOff(settings.screenShake)}`,
+          onClick: () => change({ screenShake: !settings.screenShake }),
+        },
+        { label: '← Back', onClick: () => this.scene.start('MenuScene') },
+      ],
+      440,
+    );
 
-    makeButton(this, width / 2, top + 260, '← Back', () => this.scene.start('MenuScene'), 200);
     this.input.keyboard!.once('keydown-ESC', () => this.scene.start('MenuScene'));
   }
 }

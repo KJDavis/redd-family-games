@@ -7,13 +7,15 @@ describe('parseSettings', () => {
   });
 
   it('remembers saved settings', () => {
-    const saved = JSON.stringify({ phoneButtons: 'off', showTimer: false, screenShake: false });
-    expect(parseSettings(saved)).toEqual({ phoneButtons: 'off', showTimer: false, screenShake: false });
+    const saved = JSON.stringify({ phoneButtons: 'off', showTimer: false, screenShake: false, device: 'phone' });
+    expect(parseSettings(saved)).toEqual({ phoneButtons: 'off', showTimer: false, screenShake: false, device: 'phone' });
   });
 
   it('uses the defaults for broken or weird saved settings', () => {
     expect(parseSettings('this is not settings')).toEqual(DEFAULT_SETTINGS);
-    expect(parseSettings(JSON.stringify({ phoneButtons: 'banana', showTimer: 'yes' }))).toEqual(DEFAULT_SETTINGS);
+    expect(parseSettings(JSON.stringify({ phoneButtons: 'banana', showTimer: 'yes', device: 'toaster' }))).toEqual(
+      DEFAULT_SETTINGS,
+    );
   });
 });
 

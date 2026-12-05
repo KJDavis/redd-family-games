@@ -1,6 +1,14 @@
 import Phaser from 'phaser';
+import {
+  CONTROL_SIZES,
+  clampKnob,
+  joystickDirection,
+  joystickWantsJump,
+  layoutControls,
+  type Device,
+} from './touchLayout';
 
-/** What the phone buttons are doing right now. */
+/** What the phone controls are doing right now. */
 export interface TouchInput {
   left: boolean;
   right: boolean;
@@ -9,75 +17,104 @@ export interface TouchInput {
   rollPressed: boolean;
 }
 
-interface RoundButton {
-  circle: Phaser.GameObjects.Arc;
-  label: Phaser.GameObjects.Text;
-}
-
-const RADIUS = 44;
-const NAMES = ['left', 'right', 'jump', 'roll'] as const;
-type ButtonName = (typeof NAMES)[number];
-const LABELS: Record<ButtonName, string> = { left: '◀', right: '▶', jump: '⬆', roll: '🛞' };
-
 /**
- * Round buttons on the screen for phones and tablets:
- *   ◀ ▶ on the bottom-left, ⬆ (jump) and 🛞 (roll) on the bottom-right.
- * You can hold more than one at a time (like running AND jumping).
+ * Controls for phones and iPads:
+ *   a joystick on the bottom-left: push left/right to run, push UP to jump,
+ *   a 🛞 roll button on the bottom-right.
+ * You can use the joystick and the roll button at the same time.
  */
 export class PhoneButtons {
-  private buttons = {} as Record<ButtonName, RoundButton>;
+  private sizes;
+  private base: Phaser.GameObjects.Arc;
+  private knob: Phaser.GameObjects.Arc;
+  private roll: { circle: Phaser.GameObjects.Arc; label: Phaser.GameObjects.Text };
+  /** Which finger is holding the joystick (null = none). */
+  private joystickFinger: number | null = null;
   private rollWasDown = false;
 
-  constructor(private scene: Phaser.Scene) {
-    for (const name of NAMES) {
-      const circle = scene.add.circle(0, 0, RADIUS, 0x000000, 0.35).setStrokeStyle(3, 0xffffff, 0.6);
-      const label = scene.add.text(0, 0, LABELS[name], { fontSize: '36px', color: '#ffffff' }).setOrigin(0.5);
-      // setScrollFactor(0) = stays put on screen when the camera moves.
-      for (const thing of [circle, label]) thing.setScrollFactor(0).setDepth(20);
-      this.buttons[name] = { circle, label };
-    }
+  constructor(
+    private scene: Phaser.Scene,
+    private device: Device,
+  ) {
+    this.sizes = CONTROL_SIZES[device];
+    const { joystickRadius, knobRadius, buttonRadius } = this.sizes;
+
+    // See-through, so you can still see the game behind them.
+    this.base = scene.add.circle(0, 0, joystickRadius, 0x000000, 0.2).setStrokeStyle(2, 0xffffff, 0.5);
+    this.knob = scene.add.circle(0, 0, knobRadius, 0xffffff, 0.55);
+    this.roll = this.makeButton('🛞', buttonRadius);
+    // setScrollFactor(0) = stays put on screen when the camera moves.
+    for (const thing of [this.base, this.knob]) thing.setScrollFactor(0).setDepth(20);
     this.layout();
+
+    // A finger that touches down in the lower-left part of the screen grabs the joystick.
+    scene.input.on('pointerdown', (pointer: Phaser.Input.Pointer) => {
+      if (this.joystickFinger !== null) return;
+      const { width, height } = scene.scale;
+      const inJoystickArea = pointer.x < width * 0.45 && pointer.y > height * 0.35;
+      if (inJoystickArea) this.joystickFinger = pointer.id;
+    });
   }
 
-  /** Put the buttons in the corners. Called again when the screen changes size. */
+  private makeButton(words: string, radius: number) {
+    const circle = this.scene.add.circle(0, 0, radius, 0x000000, 0.25).setStrokeStyle(2, 0xffffff, 0.5);
+    const label = this.scene.add
+      .text(0, 0, words, { fontSize: `${Math.round(radius * 0.8)}px`, color: '#ffffff' })
+      .setOrigin(0.5);
+    for (const thing of [circle, label]) thing.setScrollFactor(0).setDepth(20);
+    return { circle, label };
+  }
+
+  /** Put the controls in their spots. Called again when the screen changes size. */
   layout(): void {
-    const { width, height } = this.scene.scale;
-    const y = height - RADIUS - 20;
-    const spots: Record<ButtonName, [number, number]> = {
-      left: [RADIUS + 20, y],
-      right: [RADIUS * 3 + 40, y],
-      roll: [width - RADIUS * 3 - 40, y],
-      jump: [width - RADIUS - 20, y],
-    };
-    for (const name of NAMES) {
-      const [x, buttonY] = spots[name];
-      this.buttons[name].circle.setPosition(x, buttonY);
-      this.buttons[name].label.setPosition(x, buttonY);
-    }
+    const spots = layoutControls(this.device, this.scene.scale.width, this.scene.scale.height);
+    this.base.setPosition(spots.joystick.x, spots.joystick.y);
+    this.knob.setPosition(spots.joystick.x, spots.joystick.y);
+    this.roll.circle.setPosition(spots.roll.x, spots.roll.y);
+    this.roll.label.setPosition(spots.roll.x, spots.roll.y);
   }
 
-  /** Check every finger touching the screen, and see which buttons they're on. */
+  /** Check every finger on the screen. */
   read(): TouchInput {
-    const down: Record<ButtonName, boolean> = { left: false, right: false, jump: false, roll: false };
-    for (const pointer of this.scene.input.manager.pointers) {
-      if (!pointer.isDown) continue;
-      for (const name of NAMES) {
-        const { circle } = this.buttons[name];
-        // A little bigger than the circle, so it's easy to hit.
-        if (Phaser.Math.Distance.Between(pointer.x, pointer.y, circle.x, circle.y) < RADIUS + 12) down[name] = true;
-      }
-    }
-    // Light up the buttons being pressed.
-    for (const name of NAMES) this.buttons[name].circle.setFillStyle(0x000000, down[name] ? 0.6 : 0.35);
+    const { joystickRadius, buttonRadius } = this.sizes;
+    let direction: -1 | 0 | 1 = 0;
+    let jump = false;
+    let rollDown = false;
 
-    const rollPressed = down.roll && !this.rollWasDown;
-    this.rollWasDown = down.roll;
-    return { left: down.left, right: down.right, jump: down.jump, rollPressed };
+    for (const pointer of this.scene.input.manager.pointers) {
+      if (pointer.id === this.joystickFinger) {
+        if (!pointer.isDown) {
+          this.joystickFinger = null; // finger let go
+          continue;
+        }
+        // Move the knob towards the finger (but not outside the base).
+        const push = clampKnob(pointer.x - this.base.x, pointer.y - this.base.y, joystickRadius);
+        this.knob.setPosition(this.base.x + push.x, this.base.y + push.y);
+        direction = joystickDirection(push.x, joystickRadius);
+        jump = joystickWantsJump(push.y, joystickRadius); // push up to jump!
+        continue;
+      }
+      if (!pointer.isDown) continue;
+      // A little bigger than the circle, so the buttons are easy to hit.
+      const near = (circle: Phaser.GameObjects.Arc) =>
+        Phaser.Math.Distance.Between(pointer.x, pointer.y, circle.x, circle.y) < buttonRadius + 10;
+      if (near(this.roll.circle)) rollDown = true;
+    }
+
+    // No finger on the joystick: the knob springs back to the middle.
+    if (this.joystickFinger === null) this.knob.setPosition(this.base.x, this.base.y);
+
+    // Darker while pressed.
+    this.roll.circle.setFillStyle(0x000000, rollDown ? 0.5 : 0.25);
+
+    const rollPressed = rollDown && !this.rollWasDown;
+    this.rollWasDown = rollDown;
+    return { left: direction === -1, right: direction === 1, jump, rollPressed };
   }
 
   /** Make the roll button see-through while it's recharging. */
   setRollReady(ready: boolean): void {
-    this.buttons.roll.circle.setAlpha(ready ? 1 : 0.4);
-    this.buttons.roll.label.setAlpha(ready ? 1 : 0.4);
+    this.roll.circle.setAlpha(ready ? 1 : 0.4);
+    this.roll.label.setAlpha(ready ? 1 : 0.4);
   }
 }

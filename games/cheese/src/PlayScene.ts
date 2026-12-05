@@ -2,7 +2,9 @@ import Phaser from 'phaser';
 import { LEVELS, type Box, type Level, type Point } from './levels';
 import { MouseBoss } from './MouseBoss';
 import { PhoneButtons } from './PhoneButtons';
-import { getSettings, shouldShowPhoneButtons } from './settings';
+import { getSettings, shouldShowPhoneButtons, updateSettings } from './settings';
+import type { Device } from './touchLayout';
+import { makeButton } from './ui';
 import {
   BOSS_BOUNCE_SPEED,
   BOSS_HEALTH,
@@ -88,6 +90,8 @@ export class PlayScene extends Phaser.Scene {
   private phoneButtons: PhoneButtons | null = null;
   /** How many levels you've beaten this game, for the final score. */
   private levelsBeaten = 0;
+  /** True while the "phone or iPad?" question is on screen. */
+  private askingDevice = false;
   /** Only boss levels have a boss. */
   private boss: MouseBoss | null = null;
 
@@ -168,7 +172,11 @@ export class PlayScene extends Phaser.Scene {
     // Phone buttons, if the settings say to show them.
     const isTouchScreen = this.sys.game.device.input.touch;
     const showButtons = shouldShowPhoneButtons(getSettings().phoneButtons, isTouchScreen);
-    this.phoneButtons = showButtons ? new PhoneButtons(this) : null;
+    this.phoneButtons = null;
+    this.askingDevice = false;
+    const device = getSettings().device;
+    if (showButtons && device) this.phoneButtons = new PhoneButtons(this, device);
+    if (showButtons && !device) this.askWhichDevice();
 
     // Back to the menu: the Esc key or the ⏸ button.
     this.input.keyboard!.on('keydown-ESC', () => this.scene.start('MenuScene'));
@@ -209,7 +217,7 @@ export class PlayScene extends Phaser.Scene {
 
   // "override" because Phaser already has an update() we are replacing.
   override update(): void {
-    if (this.finished) return;
+    if (this.finished || this.askingDevice) return;
 
     const body = this.player.body as Phaser.Physics.Arcade.Body;
     const touch = this.phoneButtons?.read() ?? { left: false, right: false, jump: false, rollPressed: false };
@@ -425,6 +433,38 @@ export class PlayScene extends Phaser.Scene {
     return true;
   }
 
+  /**
+   * Ask "phone or iPad?" so the controls can be the right size.
+   * The game waits until you pick. Your answer is saved in the settings.
+   */
+  private askWhichDevice(): void {
+    this.askingDevice = true;
+    this.physics.pause();
+    const { width, height } = this.scale;
+    const cover = this.add.rectangle(width / 2, height / 2, width, height, 0x000000, 0.75);
+    const question = this.add
+      .text(width / 2, height * 0.3, 'What are you playing on?', {
+        fontSize: '30px',
+        color: '#ffffff',
+        fontStyle: 'bold',
+        align: 'center',
+        wordWrap: { width: width - 40 },
+      })
+      .setOrigin(0.5);
+    const pick = (choice: Device) => {
+      updateSettings({ device: choice });
+      for (const thing of [cover, question, phone, tablet]) thing.destroy();
+      this.phoneButtons = new PhoneButtons(this, choice);
+      this.onResize();
+      this.askingDevice = false;
+      this.physics.resume();
+    };
+    const buttonWidth = Math.min(280, width - 40);
+    const phone = makeButton(this, width / 2, height * 0.5, '📱 Phone', () => pick('phone'), buttonWidth);
+    const tablet = makeButton(this, width / 2, height * 0.5 + 80, '📲 iPad / Tablet', () => pick('tablet'), buttonWidth);
+    for (const thing of [cover, question, phone, tablet]) thing.setScrollFactor(0).setDepth(30);
+  }
+
   /** Shake the screen, unless it's turned off in the settings. */
   private shake(duration: number, strength: number): void {
     if (getSettings().screenShake) this.cameras.main.shake(duration, strength);
@@ -433,6 +473,8 @@ export class PlayScene extends Phaser.Scene {
   private onResize(): void {
     this.fitCamera();
     this.hudText.setPosition(this.scale.width - 16, 16);
+    // Smaller words on narrow screens (like an upright phone), so it all fits.
+    this.hudText.setFontSize(this.scale.width < 600 ? 13 : 20);
     this.phoneButtons?.layout();
   }
 
