@@ -8,6 +8,7 @@ import {
   BOSS_REST_MS,
   BOSS_RUN_MS,
   BOSS_SPEED,
+  WORLD_HEIGHT,
 } from './rules';
 
 /** What happened when something tried to hurt the mouse. */
@@ -90,15 +91,20 @@ export class MouseBoss {
       this.nextDropAt = now + BIG_CHEESE_EVERY_MS;
     }
 
+    // Safety net: if the mouse ever slips through the floor, pop it back into the arena.
+    if (this.sprite.y > WORLD_HEIGHT) this.body.reset(this.info.x, 480);
+
     const resting = this.isResting(now);
     this.zzz.setVisible(resting).setPosition(this.sprite.x, this.sprite.y - 70);
 
     if (resting) {
-      // Stand still and breathe slowly.
+      // Stand still and rock gently side to side, sleepy.
+      // (We tilt it instead of squishing it: squishing changes its hit box,
+      // which made it fall through the floor!)
       this.body.setVelocityX(0);
-      this.sprite.setScale(1, 0.92 + 0.04 * Math.sin(now / 200));
+      this.sprite.setAngle(4 * Math.sin(now / 300));
     } else {
-      this.sprite.setScale(1);
+      this.sprite.setAngle(0);
       // Run back and forth, turning around near the arena edges.
       if (this.sprite.x < this.info.arenaStart + 60) this.direction = 1;
       if (this.sprite.x > this.info.arenaEnd - 60) this.direction = -1;
@@ -148,7 +154,7 @@ export class MouseBoss {
     this.restUntil = 0;
     this.direction = -1;
     this.zzz.setVisible(false);
-    this.sprite.setAlpha(1).setScale(1);
+    this.sprite.setAlpha(1).setAngle(0);
     this.body.reset(this.info.x, 480);
   }
 }
