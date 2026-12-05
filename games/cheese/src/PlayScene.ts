@@ -1,0 +1,545 @@
+import Phaser from 'phaser';
+import { LEVELS, type Box, type Level, type Point } from './levels';
+import { MouseBoss } from './MouseBoss';
+import {
+  BOSS_BOUNCE_SPEED,
+  BOSS_HEALTH,
+  ENEMY_SPEED,
+  FUSE_MS,
+  GRAVITY,
+  JUMP_SPEED,
+  MINION_FUSE_MS,
+  MINION_SPEED,
+  ROLL_SPEED_BOOST,
+  RUN_SPEED,
+  START,
+  blastHitsBoss,
+  calculateScore,
+  elapsedMs,
+  WORLD_HEIGHT,
+  canSee,
+  formatTime,
+  fuseSecondsLeft,
+  hasFallen,
+  isInBlast,
+  isRolling,
+  isStomp,
+  puddleSpot,
+  rollCooldownLeft,
+  shouldExplode,
+  solidBoxes,
+} from './rules';
+
+/** One blue cheese enemy. */
+interface Enemy {
+  sprite: Phaser.GameObjects.Text;
+  /** The countdown number floating above it. */
+  label: Phaser.GameObjects.Text;
+  /** When it spotted you (or null if it hasn't yet). */
+  spottedAt: number | null;
+  /** How fast it flies, and how long until it explodes. */
+  speed: number;
+  fuseMs: number;
+  /** Mini blue cheeses are the ones the mouse boss makes. */
+  isMinion: boolean;
+}
+
+/**
+ * A "scene" is one screen of a game. This one is the whole obstacle course.
+ *
+ * Phaser calls:
+ *   create() once, when the scene starts
+ *   update() about 60 times a second, forever
+ */
+export class PlayScene extends Phaser.Scene {
+  private player!: Phaser.GameObjects.Text;
+  private keys!: Phaser.Types.Input.Keyboard.CursorKeys;
+  private wasd!: Record<'W' | 'A' | 'D' | 'S' | 'SPACE' | 'SHIFT', Phaser.Input.Keyboard.Key>;
+  private hudText!: Phaser.GameObjects.Text;
+  private splats = 0;
+  /** When the timer started (null = you haven't moved yet). */
+  private startTime: number | null = null;
+  private finished = false;
+  private solids!: Phaser.Physics.Arcade.StaticGroup;
+  private enemies: Enemy[] = [];
+  /** Which level we're on: 0 is the first one. */
+  private levelIndex = 0;
+  private level!: Level;
+  /** Everything blue cheese can't see through. */
+  private walls: Box[] = [];
+  private goal!: Phaser.GameObjects.Text;
+  /** Where you come back after a splat. */
+  private respawn: Point = START;
+  /** Totals from earlier levels, for the final score. */
+  private totalMs = 0;
+  private totalSplats = 0;
+  /** Being bounced away by the mouse: you can't steer until this time. */
+  private bouncedUntil = 0;
+  private bounceSpeedX = 0;
+  /** The door that locks you in the boss room. */
+  private bossDoor: Phaser.GameObjects.Rectangle | null = null;
+  /** Which way the cheese is facing: 1 = right, -1 = left. */
+  private facing = 1;
+  /** When you last started rolling (null = never). */
+  private rollStartedAt: number | null = null;
+  private rollButton: Phaser.GameObjects.Text | null = null;
+  /** Only boss levels have a boss. */
+  private boss: MouseBoss | null = null;
+
+  constructor() {
+    super('PlayScene');
+  }
+
+  /** scene.restart({ level: 2 }) sends us here with data.level = 2. */
+  create(data: { level?: number; totalMs?: number; totalSplats?: number }): void {
+    this.levelIndex = data.level ?? 0;
+    this.totalMs = data.totalMs ?? 0;
+    this.totalSplats = data.totalSplats ?? 0;
+    this.bouncedUntil = 0;
+    this.bossDoor = null;
+    this.level = LEVELS[this.levelIndex] ?? LEVELS[0]!;
+    this.walls = solidBoxes(this.level);
+    const { theme } = this.level;
+    this.cameras.main.setBackgroundColor(theme.sky);
+
+    this.splats = 0;
+    this.finished = false;
+    this.respawn = START;
+    this.facing = 1;
+    this.rollStartedAt = null;
+    this.startTime = null; // starts when you first move
+    this.physics.world.gravity.y = GRAVITY;
+
+    // Walls on the left and right edges, but lots of room above and below.
+    this.physics.world.setBounds(0, -500, this.level.width, WORLD_HEIGHT + 800);
+
+    // A solid group for everything you can stand on.
+    const solids = this.physics.add.staticGroup();
+    this.solids = solids;
+    for (const box of this.level.ground) solids.add(this.makeBox(box, theme.ground));
+    for (const box of this.level.platforms) solids.add(this.makeBox(box, theme.platform));
+    for (const box of this.level.ceilings) solids.add(this.makeBox(box, theme.platform));
+
+    // Spikes: a red triangle to look at, and a slightly smaller box that hurts.
+    const spikes = this.physics.add.staticGroup();
+    for (const s of this.level.spikes) {
+      this.add.triangle(s.x, s.y - 15, 0, 30, 20, 0, 40, 30, 0xef4444);
+      spikes.add(this.add.zone(s.x, s.y - 10, 24, 20));
+    }
+
+    // The finish flag.
+    const goal = this.add.text(this.level.goal.x, this.level.goal.y, '🏁', { fontSize: '48px' });
+    goal.setOrigin(0.5, 1);
+    this.physics.add.existing(goal, true);
+    this.goal = goal;
+    // On a boss level, the flag is hidden until you beat the boss.
+    if (this.level.boss) this.setGoalShowing(false);
+
+    this.boss = this.level.boss
+      ? new MouseBoss(this, this.level.boss, solids, (x, y) => this.spawnMinion(x, y))
+      : null;
+
+    // The player: a cheese emoji with physics!
+    this.player = this.add.text(START.x, START.y, '🧀', { fontSize: '40px' }).setOrigin(0.5);
+    this.player.setDepth(1); // in front of the puddles
+    this.physics.add.existing(this.player);
+    const body = this.player.body as Phaser.Physics.Arcade.Body;
+    body.setSize(34, 32, true).setCollideWorldBounds(true);
+
+    this.physics.add.collider(this.player, solids);
+    this.physics.add.overlap(this.player, spikes, () => this.splat());
+    this.physics.add.overlap(this.player, goal, () => this.win());
+    if (this.boss) this.physics.add.overlap(this.player, this.boss.sprite, () => this.touchBoss());
+
+    this.enemies = [];
+    this.spawnEnemies();
+
+    // Controls: arrow keys, or W/A/D and Space. Shift, S or ↓ to roll.
+    this.keys = this.input.keyboard!.createCursorKeys();
+    this.wasd = this.input.keyboard!.addKeys('W,A,D,S,SPACE,SHIFT') as typeof this.wasd;
+    this.input.addPointer(2); // let phones use more than one finger
+
+    // Phones and tablets get a button for rolling.
+    this.rollButton = null;
+    if (this.sys.game.device.input.touch) {
+      this.rollButton = this.add
+        .text(this.scale.width - 16, this.scale.height - 16, '🛞 Roll', {
+          fontSize: '24px',
+          color: '#ffffff',
+          backgroundColor: '#000000aa',
+          padding: { x: 14, y: 10 },
+        })
+        .setOrigin(1, 1)
+        .setScrollFactor(0)
+        .setDepth(10)
+        .setInteractive();
+      this.rollButton.on('pointerdown', () => this.tryRoll());
+    }
+
+    // The camera follows the cheese.
+    this.fitCamera();
+    this.scale.on('resize', this.fitCamera, this);
+    this.events.once('shutdown', () => this.scale.off('resize', this.fitCamera, this));
+    this.cameras.main.startFollow(this.player, true, 0.1, 0.1);
+
+    // setScrollFactor(0) = stays put on screen when the camera moves.
+    this.hudText = this.add
+      .text(this.scale.width - 16, 16, '', {
+        fontSize: '20px',
+        color: '#ffffff',
+        backgroundColor: '#00000088',
+        padding: { x: 10, y: 6 },
+      })
+      .setOrigin(1, 0)
+      .setScrollFactor(0)
+      .setDepth(10);
+
+    this.showLevelName();
+  }
+
+  // "override" because Phaser already has an update() we are replacing.
+  override update(): void {
+    if (this.finished) return;
+
+    const body = this.player.body as Phaser.Physics.Arcade.Body;
+    const touch = this.readTouch();
+    const left = this.keys.left.isDown || this.wasd.A.isDown || touch.left;
+    const right = this.keys.right.isDown || this.wasd.D.isDown || touch.right;
+    const jump = this.keys.up.isDown || this.wasd.W.isDown || this.wasd.SPACE.isDown || touch.jump;
+
+    const now = this.time.now;
+    // Start the timer the first time you move.
+    if (this.startTime === null && (left || right || jump)) this.startTime = now;
+    const rollKeys = [this.wasd.SHIFT, this.wasd.S, this.keys.down];
+    // (map first, so every key gets checked, then see if any was pressed)
+    if (rollKeys.map((key) => Phaser.Input.Keyboard.JustDown(key)).includes(true)) this.tryRoll();
+    const rolling = isRolling(now, this.rollStartedAt);
+
+    // Rolling makes you faster, and you keep rolling even if you let go.
+    const speed = rolling ? RUN_SPEED * ROLL_SPEED_BOOST : RUN_SPEED;
+    if (left) this.facing = -1;
+    if (right) this.facing = 1;
+    if (now < this.bouncedUntil) body.setVelocityX(this.bounceSpeedX); // flying away from the mouse!
+    else if (left || right || rolling) body.setVelocityX(this.facing * speed);
+    else body.setVelocityX(0);
+
+    // You can only jump when you're standing on something.
+    if (jump && body.blocked.down) body.setVelocityY(-JUMP_SPEED);
+
+    if (rolling) {
+      // Spin like a cheese wheel!
+      this.player.angle += this.facing * 15;
+    } else {
+      // Lean the cheese the way it's running. Fun!
+      this.player.setAngle(body.velocity.x / 20);
+    }
+
+    if (hasFallen(this.player.y)) this.splat();
+    this.updateEnemies();
+    if (this.boss) {
+      const wasAwake = this.boss.awake;
+      this.boss.update(now, this.player.x, this.enemies.filter((e) => e.isMinion).length);
+      if (!wasAwake && this.boss.awake && this.level.boss) this.lockBossRoom(this.level.boss.arenaStart);
+    }
+
+    this.updateHud(now);
+  }
+
+  private updateHud(now: number): void {
+    const time = formatTime(elapsedMs(now, this.startTime));
+    const levelNumber = `Level ${this.levelIndex + 1}/${LEVELS.length}`;
+    const cooldown = rollCooldownLeft(now, this.rollStartedAt);
+    const roll = isRolling(now, this.rollStartedAt) ? 'ROLLING!' : cooldown > 0 ? `${cooldown}s` : 'ready';
+    let text = `${levelNumber}   Time: ${time}   Splats: ${this.splats}   🛞 ${roll}`;
+    if (this.boss?.awake && !this.boss.defeated) {
+      const hearts = '❤️'.repeat(this.boss.health) + '🖤'.repeat(BOSS_HEALTH - this.boss.health);
+      text += `\n🐁 Mouse: ${hearts}`;
+    }
+    this.hudText.setText(text);
+    this.rollButton?.setAlpha(cooldown > 0 ? 0.4 : 1);
+  }
+
+  /** Start a cheese wheel roll, if it's ready. */
+  private tryRoll(): void {
+    if (this.finished) return;
+    if (rollCooldownLeft(this.time.now, this.rollStartedAt) > 0) return;
+    this.rollStartedAt = this.time.now;
+    this.startTime ??= this.time.now; // rolling counts as moving, so start the timer
+  }
+
+  /**
+   * Slam a door shut behind you so you can't leave the boss room.
+   * From now on, splats bring you back inside the room, not to the start.
+   */
+  private lockBossRoom(arenaStart: number): void {
+    this.respawn = { x: arenaStart + 60, y: 500 };
+    if (this.bossDoor) return; // already locked
+    // A tall wall from way above the screen down to the floor.
+    const top = -500;
+    const bottom = 560;
+    this.bossDoor = this.add.rectangle(arenaStart - 25, (top + bottom) / 2, 30, bottom - top, 0x1f2937);
+    this.solids.add(this.bossDoor);
+    this.walls.push({ x: arenaStart - 40, y: top, w: 30, h: bottom - top });
+    this.cameras.main.shake(300, 0.02);
+    this.showBanner('🚪 SLAM! 🚪\nUse the blue cheese to beat the mouse!');
+  }
+
+  /**
+   * You bumped into the mouse. Only blue cheese explosions can hurt it!
+   * Jumping on it or rolling into it bounces you away. Walking into it splats you.
+   */
+  private touchBoss(): void {
+    const boss = this.boss;
+    if (!boss || boss.defeated || !boss.awake) return;
+    const body = this.player.body as Phaser.Physics.Arcade.Body;
+    const now = this.time.now;
+    if (now < this.bouncedUntil) return; // already bouncing away
+
+    const stomped = isStomp(body.bottom, body.velocity.y, boss.body.top);
+    if (stomped || isRolling(now, this.rollStartedAt)) {
+      // BOING! Fly up and away from the mouse.
+      const awayFromMouse = this.player.x < boss.sprite.x ? -1 : 1;
+      this.bounceSpeedX = awayFromMouse * BOSS_BOUNCE_SPEED;
+      this.bouncedUntil = now + 400;
+      body.setVelocityY(-JUMP_SPEED * 0.8);
+    } else if (boss.canBeHurt(now)) {
+      this.splat(); // you walked into it. Ouch!
+    }
+    // (While the mouse is blinking after a hit, touching it is safe.)
+  }
+
+  private hurtBoss(): void {
+    if (!this.boss) return;
+    const result = this.boss.hurt(this.time.now);
+    if (result !== 'defeated') return;
+
+    // You won! The mini blue cheeses fizzle out and the flag appears.
+    for (const enemy of this.enemies.filter((e) => e.isMinion)) this.removeEnemy(enemy);
+    this.setGoalShowing(true);
+    this.showBanner('The mouse is beaten!\nGet to the flag! 🏁');
+  }
+
+  private setGoalShowing(showing: boolean): void {
+    this.goal.setVisible(showing);
+    (this.goal.body as Phaser.Physics.Arcade.StaticBody).enable = showing;
+  }
+
+  /** Put every blue cheese back where it started. */
+  private spawnEnemies(): void {
+    for (const enemy of this.enemies) {
+      enemy.sprite.destroy();
+      enemy.label.destroy();
+    }
+    this.enemies = this.level.enemies.map((spot) => this.makeEnemy(spot, 40));
+    for (const enemy of this.enemies) {
+      enemy.speed = ENEMY_SPEED;
+      enemy.fuseMs = FUSE_MS;
+    }
+  }
+
+  /** The mouse boss makes a mini blue cheese: smaller, faster, shorter fuse, and it already sees you! */
+  private spawnMinion(x: number, y: number): void {
+    const minion = this.makeEnemy({ x, y }, 30);
+    minion.isMinion = true;
+    minion.speed = MINION_SPEED;
+    minion.fuseMs = MINION_FUSE_MS;
+    minion.spottedAt = this.time.now;
+    this.enemies.push(minion);
+  }
+
+  private makeEnemy(spot: Point, size: number): Enemy {
+    // There's no blue cheese emoji, so we paint the cheese blue!
+    const sprite = this.add.text(spot.x, spot.y, '🧀', { fontSize: `${size}px` }).setOrigin(0.5);
+    sprite.setTint(0x60a5fa);
+    this.physics.add.existing(sprite);
+    const body = sprite.body as Phaser.Physics.Arcade.Body;
+    body.setAllowGravity(false).setSize(size * 0.85, size * 0.8, true);
+    this.physics.add.collider(sprite, this.solids);
+
+    const label = this.add
+      .text(spot.x, spot.y - 36, '', { fontSize: '22px', color: '#dc2626', fontStyle: 'bold' })
+      .setOrigin(0.5);
+    return { sprite, label, spottedAt: null, speed: ENEMY_SPEED, fuseMs: FUSE_MS, isMinion: false };
+  }
+
+  private removeEnemy(enemy: Enemy): void {
+    enemy.sprite.destroy();
+    enemy.label.destroy();
+    this.enemies = this.enemies.filter((e) => e !== enemy);
+  }
+
+  /** Each blue cheese looks for you, chases you, and counts down to BOOM. */
+  private updateEnemies(): void {
+    // A copy of the list, because exploding removes enemies from it.
+    for (const enemy of [...this.enemies]) {
+      if (!this.enemies.includes(enemy)) continue; // it was removed by another explosion
+      const { sprite, label } = enemy;
+
+      if (enemy.spottedAt === null) {
+        // Still looking. Bob up and down a little while waiting.
+        sprite.y += Math.sin(this.time.now / 300) * 0.3;
+        if (canSee(sprite, this.player, this.walls)) enemy.spottedAt = this.time.now;
+        continue;
+      }
+
+      // It saw you! Fly towards you and count down.
+      const msSinceSpotted = this.time.now - enemy.spottedAt;
+      this.physics.moveToObject(sprite, this.player, enemy.speed);
+      label.setPosition(sprite.x, sprite.y - 36).setText(String(fuseSecondsLeft(msSinceSpotted, enemy.fuseMs)));
+      // Pulse bigger and smaller, faster as the fuse runs out.
+      sprite.setScale(1 + 0.15 * Math.abs(Math.sin(msSinceSpotted / (400 - msSinceSpotted / 20))));
+
+      if (shouldExplode(msSinceSpotted, enemy.fuseMs)) {
+        const gotYou = this.explode(enemy);
+        if (gotYou) return; // you got splatted, so all the enemies just reset
+      }
+    }
+  }
+
+  /** BOOM! Returns true if the explosion splatted you. */
+  private explode(enemy: Enemy): boolean {
+    const { x, y } = enemy.sprite;
+    this.removeEnemy(enemy);
+
+    // A big 💥 that grows and fades away.
+    const boom = this.add.text(x, y, '💥', { fontSize: '48px' }).setOrigin(0.5);
+    this.tweens.add({ targets: boom, scale: 3, alpha: 0, duration: 400, onComplete: () => boom.destroy() });
+    this.cameras.main.shake(200, 0.015);
+
+    // Trick a blue cheese into exploding next to the mouse to hurt it!
+    if (this.boss && blastHitsBoss({ x, y }, this.boss.sprite)) this.hurtBoss();
+
+    if (!isInBlast({ x, y }, this.player)) return false;
+    this.splat();
+    return true;
+  }
+
+  /** Phones: left third = go left, right third = go right, middle = jump. */
+  private readTouch(): { left: boolean; right: boolean; jump: boolean } {
+    const result = { left: false, right: false, jump: false };
+    const third = this.scale.width / 3;
+    const button = this.rollButton?.getBounds();
+    for (const p of this.input.manager.pointers) {
+      if (!p.isDown) continue;
+      if (button?.contains(p.x, p.y)) continue; // that finger is on the roll button
+      if (p.x < third) result.left = true;
+      else if (p.x > third * 2) result.right = true;
+      else result.jump = true;
+    }
+    return result;
+  }
+
+  /** Draws a box and gives it a solid physics body. */
+  private makeBox(box: Box, color: number): Phaser.GameObjects.Rectangle {
+    // Rectangles are placed by their middle, so add half the size.
+    return this.add.rectangle(box.x + box.w / 2, box.y + box.h / 2, box.w, box.h, color);
+  }
+
+  /** Make the camera show the course, with sky above it on tall screens. */
+  private fitCamera(): void {
+    const viewHeight = Math.max(this.scale.height, WORLD_HEIGHT);
+    this.cameras.main.setBounds(0, WORLD_HEIGHT - viewHeight, this.level.width, viewHeight);
+  }
+
+  /** Ouch! Back to the start (or the boss arena, if you got that far). */
+  private splat(): void {
+    if (this.finished) return;
+    this.splats += 1;
+    this.makePuddle();
+    (this.player.body as Phaser.Physics.Arcade.Body).reset(this.respawn.x, this.respawn.y);
+    this.cameras.main.shake(150, 0.01);
+    this.spawnEnemies();
+    this.boss?.reset();
+  }
+
+  /**
+   * Leave a yellow cheese puddle where you splatted.
+   * It stays until you finish the level (restarting the scene clears it).
+   */
+  private makePuddle(): void {
+    const spot = puddleSpot(this.player.x, this.player.y, this.level);
+    const puddle = this.add.ellipse(spot.x, spot.y - 2, 56, 14, 0xfacc15);
+    // Splash outwards from thin to wide.
+    puddle.setScale(0.2, 1);
+    this.tweens.add({ targets: puddle, scaleX: 1, duration: 250, ease: 'Back.Out' });
+  }
+
+  /** Big level name in the middle of the screen that fades away. */
+  private showLevelName(): void {
+    this.showBanner(`Level ${this.levelIndex + 1}\n${this.level.name}`);
+
+    // A reminder of the controls along the bottom, which fades away too.
+    const help = this.add
+      .text(this.scale.width / 2, this.scale.height - 24, '← → run    ↑ / Space jump    Shift / S / ↓ roll 🛞', {
+        fontSize: '18px',
+        color: '#ffffff',
+        backgroundColor: '#000000aa',
+        padding: { x: 12, y: 6 },
+      })
+      .setOrigin(0.5, 1)
+      .setScrollFactor(0)
+      .setDepth(10);
+    this.tweens.add({ targets: help, alpha: 0, delay: 5000, duration: 1000, onComplete: () => help.destroy() });
+  }
+
+  /** Big words in the middle of the screen that fade away. */
+  private showBanner(words: string): void {
+    const title = this.add
+      .text(this.scale.width / 2, this.scale.height / 3, words, {
+        fontSize: '40px',
+        color: '#ffffff',
+        align: 'center',
+        fontStyle: 'bold',
+        stroke: '#000000',
+        strokeThickness: 6,
+      })
+      .setOrigin(0.5)
+      .setScrollFactor(0)
+      .setDepth(10);
+    this.tweens.add({ targets: title, alpha: 0, delay: 1500, duration: 800, onComplete: () => title.destroy() });
+  }
+
+  private win(): void {
+    if (this.finished) return;
+    this.finished = true;
+    this.physics.pause();
+    const levelMs = elapsedMs(this.time.now, this.startTime);
+    const totalMs = this.totalMs + levelMs;
+    const totalSplats = this.totalSplats + this.splats;
+    const isLastLevel = this.levelIndex === LEVELS.length - 1;
+
+    let words = `🧀 Level ${this.levelIndex + 1} done! 🧀\nTime: ${formatTime(levelMs)}   Splats: ${this.splats}`;
+    if (isLastLevel) {
+      // The end of the game: add up the final score!
+      const score = calculateScore(LEVELS.length, totalMs, totalSplats);
+      words =
+        `🧀 You beat all ${LEVELS.length} levels! 🧀\n\n` +
+        `Levels beaten:   +${score.levelPoints}\n` +
+        `Speed bonus (${formatTime(totalMs)}):   +${score.timeBonus}\n` +
+        `Splats (${totalSplats}):   -${score.splatPenalty}\n` +
+        `━━━━━━━━━━━━━━━━\n` +
+        `TOTAL SCORE: ${score.total}`;
+    }
+    const next = isLastLevel ? 'to play again' : 'for the next level';
+    // After the last level, go back to level 1 and start the totals over.
+    const nextData = isLastLevel ? { level: 0 } : { level: this.levelIndex + 1, totalMs, totalSplats };
+    this.add
+      .text(this.scale.width / 2, this.scale.height / 2, `${words}\n\nTap or press SPACE ${next}`, {
+        fontSize: '28px',
+        color: '#ffffff',
+        align: 'center',
+        backgroundColor: '#000000aa',
+        padding: { x: 20, y: 16 },
+      })
+      .setOrigin(0.5)
+      .setScrollFactor(0)
+      .setDepth(10);
+
+    // scene.restart() runs create() again, which also cleans up the puddles.
+    // (A short wait so a held-down jump key doesn't restart right away.)
+    this.time.delayedCall(500, () => {
+      this.input.once('pointerdown', () => this.scene.restart(nextData));
+      this.input.keyboard!.once('keydown-SPACE', () => this.scene.restart(nextData));
+    });
+  }
+}
