@@ -4,7 +4,13 @@ import forms from '@tailwindcss/forms';
 // embedded there. Colors are CSS variables defined in src/index.css.
 /** @type {import('tailwindcss').Config} */
 export default {
-  content: ['./index.html', './src/**/*.{js,ts,jsx,tsx}'],
+  content: [
+    './index.html',
+    './launcher/**/*.{ts,tsx}',
+    './shared/**/*.{ts,tsx}',
+    './games/**/*.{html,ts,tsx}',
+    './templates/**/*.{html,ts,tsx}',
+  ],
   theme: {
     extend: {
       colors: {

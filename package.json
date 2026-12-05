@@ -1,8 +1,8 @@
 {
-  "name": "redd-family-quest",
+  "name": "redd-family-games",
   "version": "1.0.0",
   "private": true,
-  "description": "Reunion Quest — a family-history adventure game for the Redd Family site",
+  "description": "Games made for the Redd Family \u2014 each folder in games/ is one game",
   "type": "module",
   "scripts": {
     "dev": "vite",
@@ -10,7 +10,8 @@
     "preview": "vite preview",
     "test": "vitest run",
     "test:watch": "vitest",
-    "type-check": "tsc --noEmit --pretty"
+    "type-check": "tsc --noEmit --pretty",
+    "new-game": "node scripts/new-game.mjs"
   },
   "dependencies": {
     "clsx": "^2.0.0",

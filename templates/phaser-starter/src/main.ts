@@ -1,0 +1,15 @@
+import Phaser from 'phaser';
+import '@shared/theme.css';
+import { PlayScene } from './PlayScene';
+
+// This starts the game. Phaser draws everything inside <div id="game">.
+new Phaser.Game({
+  type: Phaser.AUTO,
+  parent: 'game',
+  backgroundColor: '#1e293b',
+  // RESIZE = the game fills the whole browser window, whatever its size.
+  scale: { mode: Phaser.Scale.RESIZE, width: '100%', height: '100%' },
+  // Arcade physics gives things speed and lets us check when they touch.
+  physics: { default: 'arcade' },
+  scene: [PlayScene],
+});

@@ -1,7 +1,7 @@
 name: Deploy preview to GitHub Pages
 
-# Every push to main publishes the game to GitHub Pages so anyone with the
-# link can play the latest version. This does NOT change the family site.
+# Every push to main publishes the games to GitHub Pages so anyone with
+# the link can play the latest versions. This does NOT change the family site.
 on:
   push:
     branches: [main]
