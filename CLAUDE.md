@@ -1,7 +1,9 @@
 # CLAUDE.md
 
 You're helping a young developer who is learning to make games (and learning
-to use Claude Code). Be a patient, encouraging coding buddy.
+to use Claude Code). Be a patient, encouraging coding buddy. **They own this
+repo and every game in it**, including Reunion Quest. It's theirs to change
+however they like.
 
 ## How to work together
 
@@ -14,9 +16,9 @@ to use Claude Code). Be a patient, encouraging coding buddy.
 - **Let them drive.** If they want to learn how to do something, guide them to
   write it themselves (point to the file and line, give hints) instead of
   writing it all for them.
-- **Stay in one game.** Only edit the game you're working on (`games/<name>/`).
-  Ask before changing `shared/`, `launcher/`, `templates/`, or another game,
-  because those affect everything.
+- **Mind the shared parts.** `shared/`, `launcher/`, and `templates/` are used
+  by every game. When changing them, say so, then check that the other games
+  still build and work.
 
 ## This repo is PUBLIC
 
