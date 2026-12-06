@@ -2,6 +2,8 @@
 // Made in Claude Desktop and brought into this repo as-is.
 
 const cv=document.getElementById('game'),ctx=cv.getContext('2d');
+/* show which version is loaded (commit code + date, filled in by vite.config.ts) */
+document.getElementById('ver').textContent='v '+(typeof __BUILD__!=='undefined'?__BUILD__:'unknown');
 const W=800,H=480,T=32,ROWS=15;
 
 /* ---------- input ---------- */
