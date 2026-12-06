@@ -401,18 +401,19 @@ const stg=()=>STAGES[levelIdx];
 const curTheme=()=>custom?THEMES[edTheme]:THEMES[stg().theme];
 const lvlD=()=>custom?8:(stg().kind==='level'?stg().n-1:20);
 function makeFooba(){return{kind:'fooba',x:520,y:-300,w:80,h:120,vx:0,vy:0,hp:6,max:6,state:'drop',t:0,inv:0,face:-1,onGround:false,spawnT:0,hitWall:false};}
-function makeBoss(){return{kind:'king',guard:0,x:20*T-55,y:-260,w:110,h:100,vx:0,vy:0,hp:10,max:10,state:'drop',t:0,inv:0,face:-1,onGround:false,spawnT:0,hitWall:false};}
+function makeBoss(){return{kind:'king',guard:0,x:20*T-55,y:-260,w:110,h:100,vx:0,vy:0,hp:6,max:6,state:'drop',t:0,inv:0,face:-1,onGround:false,spawnT:0,hitWall:false};}
 
 function loadLevel(i,keepCp){
   levelIdx=i;const q=STAGES[i];lvl=custom?customToLevel():(q.kind==='level'?genLevel(q.n-1,q.theme):q.kind==='sub'?foobaLevel():bossLevel());
   enemies=lvl.spawns.map(s=>makeEnemy(s.type,s.tx,s.ty));{const th=custom?THEMES[edTheme]:THEMES[STAGES[i].theme];enemies.forEach(e=>e.v=variantFor(th,e));}parts=[];projs=[];banner=null;items=[];shots=[];usedToilets=[];
   if(!keepCp)checkpoint=null;
   const sp=checkpoint||lvl.start;
-  Object.assign(P,{x:sp.x,y:sp.y,vx:0,vy:0,hp:3,inv:60,face:1,buf:0,coyote:0,power:null,powerT:0,shootCd:0,sq:0,idleT:0});
+  Object.assign(P,{knock:0,x:sp.x,y:sp.y,vx:0,vy:0,hp:3,inv:60,face:1,buf:0,coyote:0,power:null,powerT:0,shootCd:0,sq:0,idleT:0});
   boss=custom?null:q.kind==='boss'?makeBoss():q.kind==='sub'?makeFooba():null;
   camX=clamp(P.x-W*0.4,0,lvl.w*T-W);
 }
-function newGame(i){custom=false;lives=5;vials=0;score=0;playFrames=0;checkpoint=null;loadLevel(i,false);go('intro');}
+function newGame(i,withCut){custom=false;lives=5;vials=0;score=0;playFrames=0;checkpoint=null;loadLevel(i,false);
+  if(withCut)startCut('intro',()=>go('intro'));else go('intro');}
 function go(s){state=s;stateT=0;}
 function floatText(s,x,y,c='#fff'){parts.push({k:'text',s,x,y,vx:0,vy:-0.8,life:70,c});}
 function dust(x,y,n=2,dir=0){for(let i=0;i<n;i++)parts.push({k:'dust',x:x+(Math.random()-.5)*6,y:y-3,vx:dir*0.6+(Math.random()-.5)*1.2,vy:-Math.random()*0.6,life:22});}
@@ -474,8 +475,9 @@ function update(){
       if(tb.sel&&(pressed.KeyL||(pressed.Click&&inBox(tb.sel)))){go('select');break;}
       if(saved>0&&(pressed.KeyC||(pressed.Click&&inBox(CONTBTN)))){newGame(saved);break;}
       if(codeProg>0&&pressed.Space)break; // typing the secret code
-      if(kOK())newGame(0);break;}
+      if(kOK())newGame(0,true);break;}
     case'build':updateBuilder();break;
+    case'cut':updateCut();break;
     case'credits':if(stateT>15&&(pressed.Escape||kOK()))go('title');break;
     case'select':{
       const n=STAGES.length;
@@ -540,9 +542,11 @@ function updatePlay(){
   playFrames++;
   P.prevBottom=P.y+P.h;
   const L=kLeft(),Rt=kRight(),acc=P.onGround?0.7:0.45,max=4.3;
+  if(P.knock>0){P.knock--;P.vx*=0.985;}
+  else{
   if(L&&!Rt){P.vx-=acc;P.face=-1;}else if(Rt&&!L){P.vx+=acc;P.face=1;}
   else{P.vx*=P.onGround?0.75:0.95;if(Math.abs(P.vx)<0.1)P.vx=0;}
-  P.vx=clamp(P.vx,-max-2,max+2);if(Math.abs(P.vx)>max&&(L||Rt))P.vx*=0.9;
+  P.vx=clamp(P.vx,-max-2,max+2);if(Math.abs(P.vx)>max&&(L||Rt))P.vx*=0.9;}
   if(kJump())P.buf=8;else if(P.buf>0)P.buf--;
   P.coyote=P.onGround?6:P.coyote-1;
   if(P.buf>0&&P.coyote>0){const boost=!custom&&stg().kind==='sub';P.vy=P.power==='spring'?(boost?-16:-15):(boost?-13.8:-12.2);P.buf=0;P.coyote=0;P.onGround=false;SFX.jump();P.sq=-0.25;dust(P.x+10,P.y+P.h,3);}
@@ -629,10 +633,10 @@ function bossContact(b,topPad){
   if(!bossHittable(b)||state!=='play'||!overlap(P,b))return;
   const away=P.x+P.w/2<b.x+b.w/2?-1:1;
   if(P.vy>0&&P.prevBottom<=b.y+topPad){
-    if(b.kind==='king'&&b.guard>0){P.y=b.y-P.h;hurt();P.vy=-9;P.vx=away*7;floatText('OUCH! SPIKY CROWN!',b.x,b.y-40,'#ff4d6d');return;}
+    if(b.kind==='king'&&b.guard>0){P.y=b.y-P.h;hurt();P.vy=-9;P.vx=away*8;P.knock=26;floatText('OUCH! SPIKY CROWN!',b.x,b.y-40,'#ff4d6d');return;}
     P.vy=-11;P.y=b.y-P.h;
     if(b.inv===0){damageBoss();
-      if(b.kind==='king'&&b.state!=='dead'){b.guard=b.hp<=b.max/2?170:210;P.vx=away*7;
+      if(b.kind==='king'&&b.state!=='dead'){b.guard=b.hp<=b.max/2?170:210;P.vx=away*9;P.vy=-12;P.knock=34;P.face=away;dust(P.x+10,P.y+P.h,4,away);
         if(!b.toldGuard){b.toldGuard=true;banner={s:'HIS CROWN GOT SPIKY!',t:120,sub:"Don't stomp him until it cools down"};}}}
   }
   else{hurt();P.vx=P.x<b.x?-6:6;}
@@ -744,7 +748,7 @@ function updateKing(){
       if(b.t>60){b.state='walk';b.t=0;}break;
     case'dead':b.vx=0;if(b.t%8===0)sparks(b.x+Math.random()*b.w,b.y+Math.random()*b.h,'#ffd43b',6);
       if(b.t===1)parts.push({k:'crown',x:b.x+b.w/2,y:b.y-20,vx:2,vy:-8,g:0.3,life:200,rot:0});
-      if(b.t>220){SFX.win();beaten=true;try{localStorage.setItem('christmasyBeaten','1');}catch(e){}go('win');}break;
+      if(b.t>220){SFX.win();beaten=true;try{localStorage.setItem('christmasyBeaten','1');}catch(e){}startCut('ending',()=>{go('win');});}break;
   }
   if(b.state!=='walk'&&b.state!=='leap')b.vx=b.state==='leap'?b.vx:b.vx;
   b.vy=Math.min(b.vy+0.6,16);moveBody(b);
@@ -1314,6 +1318,161 @@ function drawBuilder(){
   btn(EB.play,'PLAY','#3ddc84',18);btn(EB.exit,'MENU','#8a5a32',16);
   if(edMsg){panel(90);txt(edMsg.s,W/2,H/2,26,'#ffc93c');}
 }
+/* ================= CUTSCENES ================= */
+const SKIPBTN={x:684,y:12,w:104,h:34};
+let cut=null;
+function startCut(id,after){cut={id,i:0,t:0,after};go('cut');}
+function endCut(){const a=cut.after;cut=null;a();}
+function nextScene(){cut.i++;cut.t=0;if(cut.i>=CUTS[cut.id].length)endCut();}
+function updateCut(){
+  const sc=CUTS[cut.id][cut.i];cut.t++;
+  if(pressed.Escape||(pressed.Click&&inBox(SKIPBTN))){endCut();return;}
+  if(sc.tick)sc.tick(cut.t);
+  const typed=Math.min(sc.text.length,Math.floor(cut.t*1.4));
+  if(kOK()&&cut.t>8){if(typed<sc.text.length)cut.t=Math.ceil(sc.text.length/1.4)+1;else nextScene();}
+  else if(cut.t>=sc.dur)nextScene();
+}
+function wrapLines(str,maxW){const words=str.split(' '),out=[];let line='';
+  for(const w of words){const tr=line?line+' '+w:w;if(ctx.measureText(tr).width>maxW&&line){out.push(line);line=w;}else line=tr;}if(line)out.push(line);return out;}
+function drawCut(){
+  const sc=CUTS[cut.id][cut.i],t=cut.t;
+  sc.draw(t);
+  if(sc.text){
+    const shown=sc.text.slice(0,Math.floor(t*1.4));
+    ctx.font='18px system-ui,sans-serif';const lines=wrapLines(sc.text,660);
+    const bh=24+lines.length*24;rr(40,H-bh-14,720,bh,14,'rgba(20,10,4,.82)');
+    ctx.fillStyle='#fff3d6';ctx.textAlign='left';ctx.textBaseline='top';
+    let left=shown.length;lines.forEach((ln,k)=>{const part=ln.slice(0,Math.max(0,left));left-=ln.length+1;ctx.fillText(part,64,H-bh-14+14+k*24);});
+    if(shown.length>=sc.text.length&&Math.floor(F/25)%2)txt('▼',738,H-30,14,'#ffc93c');
+  }
+  const b=SKIPBTN;rr(b.x,b.y,b.w,b.h,10,'rgba(0,0,0,.45)');txt('SKIP ▶▶',b.x+b.w/2,b.y+b.h/2,16,'#fff');
+  // scene dots
+  const n=CUTS[cut.id].length;for(let k=0;k<n;k++)circ(W/2-(n-1)*9+k*18,22,k===cut.i?5:3.5,k===cut.i?'#ffc93c':'rgba(255,255,255,.4)');
+}
+// ---- little drawing helpers for the scenes ----
+const GY=372; // ground line in cutscenes
+function sprite(x,y,s,fn){ctx.save();ctx.translate(x,y);ctx.scale(s,s);fn();ctx.restore();}
+function streetBG(th,cx){drawBG(th,cx||0);rect(0,GY,W,H-GY,th.dirt);rect(0,GY,W,10,th.top);rect(0,GY+40,W,30,'rgba(0,0,0,.18)');}
+function sewerBG(){const th=THEMES[2];drawBG(th,0);
+  rect(0,GY,W,H-GY,'#33413b');rect(0,GY,W,8,'#4e7d5a');
+  const wy=GY+46;rect(0,wy,W,H-wy,'#2f6b5a');for(let x=0;x<W;x+=40)rect(x+((F*0.6)%40),wy+4+Math.sin((x+F)*0.05)*2,22,3,'#4a9a80');
+  // the leaky pipe
+  rect(560,0,44,150,'#5a6b5f');rect(552,140,60,18,'#6b7d70');rect(566,0,8,150,'#7a8d80');}
+function drawRedCheese(x,y,bites){ // x,y = bottom middle
+  const g=0.5+0.5*Math.sin(F*0.12);ctx.save();ctx.globalAlpha=0.25+0.2*g;circ(x,y-14,34+g*6,'#7dff6a');ctx.restore();
+  const s=1-bites*0.24;if(s<=0.05)return;
+  ctx.save();ctx.translate(x,y);ctx.scale(s,s);
+  ctx.fillStyle='#e63946';ctx.beginPath();ctx.moveTo(-26,0);ctx.lineTo(26,0);ctx.lineTo(26,-12);ctx.lineTo(-26,-34);ctx.closePath();ctx.fill();
+  ctx.fillStyle='#ff6b6b';ctx.beginPath();ctx.moveTo(-26,-34);ctx.lineTo(26,-12);ctx.lineTo(20,-12);ctx.lineTo(-26,-30);ctx.closePath();ctx.fill();
+  circ(-12,-10,4,'#a8202a');circ(6,-6,3,'#a8202a');circ(14,-4,2.5,'#7dff6a');circ(-4,-18,2.5,'#7dff6a');
+  ctx.restore();
+  for(let k=0;k<4;k++){const q=(F*0.8+k*20)%60;ctx.save();ctx.globalAlpha=1-q/60;circ(x-14+k*9,y-30-q,3-q*0.03,'#9bff8a');ctx.restore();}
+}
+function greenDrip(x,t,stopAt){for(let k=0;k<3;k++){const q=(t*2.4+k*80)%240;if(stopAt&&t>stopAt&&q<60)continue;circ(x,158+q,4,stopAt&&t>stopAt-40?'#7fd3ff':'#7dff6a');}}
+function christmasTree(x){
+  rect(x-12,GY-34,24,34,'#6b3e1e');
+  const layer=(top,half,base,c)=>{ctx.fillStyle=c;ctx.beginPath();ctx.moveTo(x,top);ctx.lineTo(x-half,base);ctx.lineTo(x+half,base);ctx.closePath();ctx.fill();};
+  layer(GY-210,70,GY-120,'#2e8b57');layer(GY-160,90,GY-70,'#277a4c');layer(GY-110,110,GY-28,'#21693f');
+  const L=[[-30,-130],[22,-146],[-50,-84],[0,-100],[48,-82],[-70,-40],[-20,-56],[30,-48],[78,-36],[-4,-160]];
+  L.forEach((q,i)=>circ(x+q[0],GY+q[1],5,['#ff4d4d','#ffd43b','#4cc9f0','#ffffff'][(Math.floor(F/18)+i)%4]));
+  ctx.fillStyle='#ffd43b';ctx.beginPath();for(let k=0;k<10;k++){const r=k%2?8:18,a=-Math.PI/2+k*Math.PI/5;ctx.lineTo(x+Math.cos(a)*r,GY-214+Math.sin(a)*r);}ctx.closePath();ctx.fill();
+}
+function fireworks(t){for(let k=0;k<4;k++){const ph=(t+k*41)%90,cyc=Math.floor((t+k*41)/90);if(ph>60)continue;
+  const cx=110+((k*263+cyc*151)%580),cy=70+((k*37+cyc*53)%110),r=ph*1.5,col=['#ff4d6d','#ffd43b','#7fd3ff','#7dffa8'][(k+cyc)%4];
+  ctx.save();ctx.globalAlpha=Math.max(0,1-ph/60);for(let a=0;a<12;a++){const an=a*Math.PI/6;circ(cx+Math.cos(an)*r,cy+Math.sin(an)*r,3,col);}ctx.restore();
+  }}
+const SHIRTS=['#3a86ff','#e63946','#8338ec','#06d6a0','#ff9f1c','#ef476f'];
+
+const CUTS={
+intro:[
+ {dur:330,text:'Deep in the sewers under Chinville, a leaky pipe was dripping strange green chemicals...',
+  draw:t=>{sewerBG();greenDrip(582,t);drawRedCheese(520,GY,0);
+    const mx=Math.min(-40+t*2.2,430);sprite(mx,GY,2,()=>drawRat(-13,-16,1,t*(mx<430?1:0.2)));
+    if(mx>=430&&Math.floor(t/20)%2)txt('sniff sniff',mx+10,GY-50,14,'#fff');}},
+ {dur:300,text:'...right onto a piece of cheese. A hungry little mouse found it. A glowing RED cheese.',
+  tick:t=>{if(t%45===20&&t<170)snd(300,0.06,'square',200,0.05);},
+  draw:t=>{sewerBG();greenDrip(582,t);const bites=Math.min(4,Math.floor(t/45));drawRedCheese(520,GY,bites);
+    sprite(456,GY,2,()=>drawRat(-13,-16,1,t%45<20?t:0));
+    if(t%45<14&&t<190)for(let k=0;k<4;k++)circ(500+k*9+(t%45)*0.8,GY-20-(t%45)*1.2+k*3,2.5,'#e63946');
+    if(bites>=4)txt('GULP!',470,GY-70,26,'#ffd43b');}},
+ {dur:360,text:'One bite... and something went VERY wrong. The mouse grew, and grew, and GREW... into THE MOUSE KING!',
+  tick:t=>{if(t===30)SFX.boom();if(t>30&&t<170)shake=Math.max(shake,3+t/40);if(t===170)SFX.squeak();if(t===245){SFX.power();shake=12;}},
+  draw:t=>{sewerBG();greenDrip(582,t);
+    const fl=t>30&&t<170&&Math.floor(t/5)%2;
+    if(t<170){const k=Math.max(0,(t-40)/130),sc=2+k*4.5;sprite(456,GY,sc,()=>drawRat(-13,-16,1,F));
+      if(fl){ctx.save();ctx.globalAlpha=0.35;rect(0,0,W,H,Math.floor(t/10)%2?'#7dff6a':'#e63946');ctx.restore();}}
+    else{const crownOn=t>=245;drawMouseKing(456-55,GY-100,1,crownOn?'walk':'dead',F,0,1);
+      if(!crownOn){const cy=Math.min(GY-122,-40+(t-170)*4.5);drawCrown(456+24,cy,0);}
+      else{ctx.save();ctx.globalAlpha=0.3+0.2*Math.sin(F*0.2);circ(480,GY-120,70,'#e63946');ctx.restore();
+        if(t>260)txt('THE MOUSE KING!',W/2,80,44,'#ffd43b');}}}},
+ {dur:260,text:'He burst out of the sewer and into the streets of Chinville!',
+  tick:t=>{if(t<60)shake=Math.max(shake,2);if(t===60){SFX.boom();shake=16;}if(t===110)SFX.squeak();},
+  draw:t=>{const th=THEMES[0];drawBG(th,0);
+    let ky=GY+120,kx=400;if(t>=60){const q=Math.min(1,(t-60)/50);ky=GY+120-Math.sin(q*Math.PI)*230-q*120;}
+    if(t>=110)ky=GY;
+    drawMouseKing(kx-55,ky-100,1,t>=110?'walk':'crouch',F,0,1);
+    rect(0,GY,W,H-GY,th.dirt);rect(0,GY,W,10,th.top);
+    rect(300,GY+8,200,26,'#55565c');ell(400,GY+8,52,10,'#2b2b33');
+    if(t<60)ell(400+(Math.random()-.5)*4,GY+4,48,9,'#8a8f99');
+    else{const q=t-60;ctx.save();ctx.translate(400+q*3,GY+4-q*7+q*q*0.09);ctx.rotate(q*0.3);ell(0,0,48,9,'#8a8f99');ctx.restore();}}},
+ {dur:420,text:'He ran all over town spreading the CHEESE PLAGUE! Everyone he touched turned into a cheese person or a mouse!',
+  tick:t=>{const kx=-140+t*2.6;for(let i=0;i<6;i++){const rx=110+i*118;if(kx>rx-1.3&&kx<=rx+1.3)snd(500,0.15,'square',120,0.05);}},
+  draw:t=>{const th=THEMES[0];streetBG(th,t*1.2);const kx=-140+t*2.6;
+    for(let k=0;k<8;k++){const q=(t+k*9)%70;ctx.save();ctx.globalAlpha=0.35*(1-q/70);circ(kx-40-q*2.2,GY-50+Math.sin(k+t*0.1)*20,16+q*0.4,'#8bd16a');ctx.restore();}
+    for(let i=0;i<6;i++){const rx=110+i*118,hit=kx>rx;
+      if(!hit)sprite(rx,GY,1.5,()=>drawHuman(-10,-30,F+i*9,1,SHIRTS[i]));
+      else if(i%2)sprite(rx,GY,1.5,()=>drawRat(-13,-16,-1,F+i*5));else sprite(rx,GY,1.5,()=>drawCheeseZombie(-12,-28,-1,F+i*5));
+      if(hit&&kx-rx<60){ctx.save();ctx.globalAlpha=1-(kx-rx)/60;circ(rx,GY-24,20+(kx-rx)*0.5,'#9bff8a');ctx.restore();}}
+    drawMouseKing(kx-55,GY-100-Math.abs(Math.sin(t*0.25))*10,1,'walk',F,0,1);}},
+ {dur:300,text:'But one hero knows exactly how to fix leaky pipes... Christmasy the plumber! Time to stop the Mouse King!',
+  tick:t=>{if(t===150)SFX.power();},
+  draw:t=>{const th=THEMES[0];streetBG(th,0);
+    [[120,'E'],[230,'R'],[560,'E'],[680,'R']].forEach(([x,ty],i)=>{const wx=x+Math.sin(t*0.03+i)*18;if(ty==='E')sprite(wx,GY,1.4,()=>drawCheeseZombie(-12,-28,Math.cos(t*0.03+i)>0?1:-1,F+i*7));else sprite(wx,GY,1.4,()=>drawRat(-13,-16,Math.cos(t*0.03+i)>0?1:-1,F+i*7));});
+    const bx=Math.min(-40+t*3,390),walking=bx<390;
+    drawBear(bx-10,GY-30,1,{mode:walking?'walk':(t>150?'cheer':'idle'),t:F,walk:F*0.2},2.6);
+    if(t>150)txt('CHRISTMASY TO THE RESCUE!',W/2,96,38,'#4a9fe8');}}
+],
+ending:[
+ {dur:280,text:'The Mouse King was defeated! Without his crown, he looked... a lot smaller.',
+  draw:t=>{const th=THEMES[10];drawBG(th,0);rect(0,GY,W,H-GY,th.dirt);rect(0,GY,W,10,th.top);
+    sprite(400,GY,2.4,()=>drawRat(-13,-16,-1,0));for(let k=0;k<3;k++){const an=F*0.12+k*2.1;txt('★',400+Math.cos(an)*30,GY-62+Math.sin(an)*8,16,'#ffd43b');}
+    drawCrown(500,GY-10,0.5);drawBear(180-10,GY-30,1,{mode:'idle',t:F},2.4);}},
+ {dur:260,text:'The chemicals wore off, and he was just a tiny mouse again. He squeaked "SORRY!" and ran off, and he never ate weird cheese again.',
+  tick:t=>{if(t===40)SFX.squeak();},
+  draw:t=>{const th=THEMES[10];drawBG(th,0);rect(0,GY,W,H-GY,th.dirt);rect(0,GY,W,10,th.top);
+    ctx.fillStyle='#140a10';ctx.beginPath();ctx.arc(720,GY,30,Math.PI,0);ctx.fill();
+    const mx=t<50?400:Math.min(720,400+(t-50)*4);if(mx<715)sprite(mx,GY,2.4,()=>drawRat(-13,-16,1,F));
+    if(t>30&&t<110)txt('SORRY!',mx,GY-70,22,'#fff');
+    drawCrown(500,GY-10,0.5);drawBear(180-10,GY-30,1,{mode:t>120?'cheer':'idle',t:F},2.4);}},
+ {dur:300,text:'Then Christmasy went down to the sewer and fixed the leaky pipe, so no more chemicals could ever drip into the cheese.',
+  tick:t=>{if(t%24===0&&t<170)snd(180,0.08,'square',90,0.05);if(t===180)SFX.power();},
+  draw:t=>{sewerBG();greenDrip(582,t,170);
+    const pump=t<170?Math.abs(Math.sin(t*0.13))*12:0;drawBear(520-10,GY-30-pump,1,{mode:t<170?'jump':'cheer',t:F},2.4);
+    if(t<170&&t%24<6)for(let k=0;k<4;k++)circ(570+k*8,160+(t%24)*2,2.5,'#cfd6dc');
+    if(t>180){ctx.save();ctx.globalAlpha=0.4+0.3*Math.sin(F*0.2);circ(582,150,30,'#ffd43b');ctx.restore();txt('FIXED!',582,110,30,'#7dffa8');}}},
+ {dur:340,text:'The cure spread all over Chinville, and every cheese person and mouse turned back into a regular person!',
+  tick:t=>{const wx=-60+t*2.8;for(let i=0;i<6;i++){const rx=110+i*118;if(wx>rx-1.4&&wx<=rx+1.4)SFX.vial();}},
+  draw:t=>{const th=THEMES[17];streetBG(th,0);const wx=-60+t*2.8;
+    ctx.save();ctx.globalAlpha=0.25;const g=ctx.createLinearGradient(wx-160,0,wx,0);g.addColorStop(0,'rgba(255,255,255,0)');g.addColorStop(1,'#fff6a8');ctx.fillStyle=g;ctx.fillRect(wx-160,0,160,GY);ctx.restore();
+    for(let i=0;i<6;i++){const rx=110+i*118,cured=wx>rx;
+      if(cured)sprite(rx,GY,1.5,()=>drawHuman(-10,-30,F+i*9,1,SHIRTS[i]));
+      else if(i%2)sprite(rx,GY,1.5,()=>drawRat(-13,-16,-1,F+i*5));else sprite(rx,GY,1.5,()=>drawCheeseZombie(-12,-28,-1,F+i*5));
+      if(cured&&wx-rx<50)for(let k=0;k<5;k++){const an=k*1.26+F*0.1;txt('✦',rx+Math.cos(an)*24,GY-30+Math.sin(an)*24,12,'#fff6a8');}}}},
+ {dur:400,text:'Chinville threw the biggest Christmas party ever, and Christmasy was the guest of honor!',
+  tick:t=>{for(let k=0;k<4;k++)if((t+k*41)%90===1)snd(200+k*90,0.25,'triangle',80,0.04);},
+  draw:t=>{const th=THEMES[17];drawBG(th,0);fireworks(t);rect(0,GY,W,H-GY,th.dirt);rect(0,GY,W,10,th.top);
+    christmasTree(400);
+    [80,170,610,700].forEach((x,i)=>sprite(x,GY,1.5,()=>drawHuman(-10,-30,F+i*11,1,SHIRTS[i])));
+    drawBear(270-10,GY-30,1,{mode:'cheer',t:F},2.4);
+    sprite(530,GY,1.1,()=>drawFooba(-40,-120,-1,'flex',F,0,false));}},
+ {dur:280,text:'',
+  draw:t=>{const th=THEMES[17];drawBG(th,0);ctx.save();ctx.globalAlpha=0.55;rect(0,0,W,H,'#0a0614');ctx.restore();
+    txt('THE END',W/2,150,72,'#ffc93c');
+    if(t>40)txt('Thanks for playing Christmasy vs. the Cheese Plague!',W/2,232,22,'#fff3d6');
+    if(t>80)txt('Characters by Joden and Sariah',W/2,272,20,'#7fd3ff');
+    if(t>120&&Math.floor(F/30)%2)txt('Tap or press Space',W/2,420,16,'#fff');}}
+]};
+
 function drawCredits(){
   drawBG(THEMES[17],F*0.4);
   ctx.save();ctx.globalAlpha=0.55;rect(0,0,W,H,'#140b04');ctx.restore();
@@ -1365,6 +1524,7 @@ function render(){
   if(state==='select'){drawSelect();ctx.restore();return;}
   if(state==='build'){drawBuilder();ctx.restore();return;}
   if(state==='credits'){drawCredits();ctx.restore();return;}
+  if(state==='cut'){drawCut();ctx.restore();return;}
   drawWorld();
   ctx.restore();
   drawHUD();if(boss)drawBossBar();
