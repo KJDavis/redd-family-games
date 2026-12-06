@@ -8,13 +8,13 @@ const W=800,H=480,T=32,ROWS=15;
 const keys={},pressed={};
 const GAMEKEYS=['ArrowLeft','ArrowRight','ArrowUp','ArrowDown','Space'];
 const CODE='YOU NEVER KNOW';let codeProg=0;
-addEventListener('keydown',e=>{if(e.target&&e.target.tagName==='INPUT')return;if(GAMEKEYS.includes(e.code))e.preventDefault();if(!keys[e.code])pressed[e.code]=true;keys[e.code]=true;initAudio();
+addEventListener('keydown',e=>{if(e.target&&(e.target.tagName==='INPUT'||e.target.tagName==='TEXTAREA'))return;if(GAMEKEYS.includes(e.code))e.preventDefault();if(!keys[e.code])pressed[e.code]=true;keys[e.code]=true;initAudio();
   if(state==='title'&&e.key&&e.key.length===1&&!e.repeat){const ch=e.key.toUpperCase();
     if(ch===CODE[codeProg])codeProg++;else codeProg=(ch===CODE[0]?1:0);
     if(codeProg===CODE.length){codeProg=0;unlockCheat();}}
 });
 addEventListener('keyup',e=>{keys[e.code]=false;});
-addEventListener('blur',()=>{for(const k in keys)keys[k]=false;if(typeof activeTouch!=='undefined'){activeTouch.clear();}});
+addEventListener('blur',()=>{for(const k in keys)keys[k]=false;if(typeof activeTouch!=='undefined'){activeTouch.clear();joyEnd();}});
 let clickX=-1,clickY=-1;
 const ptr={down:false,x:-1,y:-1,btn:0,paint:false};
 const toCanvas=e=>{const r=cv.getBoundingClientRect();return[(e.clientX-r.left)*800/r.width,(e.clientY-r.top)*480/r.height];};
@@ -28,6 +28,53 @@ codeBox.addEventListener('submit',e=>{e.preventDefault();
   else{codeMsg.textContent=v?'Nope! That\'s not it.':'Type the secret code first.';SFX.hurt();codeBox.classList.remove('shake');void codeBox.offsetWidth;codeBox.classList.add('shake');}
 });
 document.getElementById('codecancel').addEventListener('click',closeCodeBox);
+const saveBox=document.getElementById('savebox'),lvName=document.getElementById('lvname'),slotsEl=document.getElementById('slots'),
+  shareEl=document.getElementById('sharecode'),loadEl=document.getElementById('loadcode'),saveMsg=document.getElementById('savemsg');
+let slotArm=null;
+function sayMsg(t,bad){saveMsg.textContent=t;saveMsg.classList.toggle('bad',!!bad);}
+function renderSlots(){
+  const a=readSlots();slotsEl.textContent='';
+  for(let i=0;i<SLOT_COUNT;i++){
+    const d=a[i],row=document.createElement('div');row.className='slot';
+    const info=document.createElement('div'),nm=document.createElement('b'),sub=document.createElement('span');
+    nm.textContent=d?(d.name||'Untitled level'):'Slot '+(i+1)+': empty';sub.textContent=d?'Slot '+(i+1)+(d.when?' · saved '+d.when:''):'Nothing saved yet';
+    info.append(nm,sub);
+    const sv=document.createElement('button'),ld=document.createElement('button');sv.type=ld.type='button';
+    const armS=slotArm==='s'+i,armL=slotArm==='l'+i;
+    sv.className=armS?'warn':'ok';sv.textContent=armS?'Overwrite?':'Save';
+    ld.className=armL?'warn':'no';ld.textContent=armL?'Replace?':'Load';ld.disabled=!d;
+    sv.addEventListener('click',()=>{
+      if(d&&!armS){slotArm='s'+i;renderSlots();sayMsg('Tap Overwrite? to replace "'+(d.name||'Untitled level')+'".');return;}
+      edName=lvName.value.trim().slice(0,20);saveCustom();
+      const now=new Date(),when=now.toLocaleDateString(undefined,{month:'short',day:'numeric'});
+      a[i]={name:edName,code:encodeLevel(),when};slotArm=null;
+      if(writeSlots(a)){sayMsg('Saved to slot '+(i+1)+'!');SFX.vial();}else sayMsg('Could not save on this device.',true);
+      renderSlots();});
+    ld.addEventListener('click',()=>{
+      if(!d)return;
+      if(!armL){slotArm='l'+i;renderSlots();sayMsg('Loading replaces the level in the builder. Tap Replace? to continue.');return;}
+      try{applyLevel(decodeLevel(d.code));slotArm=null;renderSlots();sayMsg('Loaded "'+(edName||'Untitled level')+'"!');SFX.power();}
+      catch(err){sayMsg(err.message,true);}});
+    row.append(info,sv,ld);slotsEl.append(row);
+  }
+}
+function applyLevel(L){edMsg=null;edM=L.m;edName=L.name;edTheme=L.theme;edCam=0;lvName.value=edName;saveCustom();shareEl.value=encodeLevel();}
+function openSaveBox(){slotArm=null;lvName.value=edName;shareEl.value=encodeLevel();loadEl.value='';sayMsg('');renderSlots();saveBox.hidden=false;}
+function closeSaveBox(){edName=lvName.value.trim().slice(0,20);saveCustom();saveBox.hidden=true;slotArm=null;}
+lvName.addEventListener('input',()=>{edName=lvName.value.trim().slice(0,20);shareEl.value=encodeLevel();saveCustom();});
+document.getElementById('saveclose').addEventListener('click',closeSaveBox);
+document.getElementById('copycode').addEventListener('click',()=>{
+  const v=shareEl.value;const done=()=>{sayMsg('Code copied! Paste it in a message to a friend.');SFX.vial();};
+  const fallback=()=>{shareEl.focus();shareEl.select();try{if(document.execCommand('copy')){done();return;}}catch(e){}sayMsg('Press and hold the code, then choose Copy.',true);};
+  try{navigator.clipboard.writeText(v).then(done,fallback);}catch(e){fallback();}
+});
+shareEl.addEventListener('focus',()=>shareEl.select());
+document.getElementById('loadbtn').addEventListener('click',()=>{
+  if(!loadEl.value.trim()){sayMsg('Paste a level code first.',true);return;}
+  try{applyLevel(decodeLevel(loadEl.value));loadEl.value='';renderSlots();sayMsg('Loaded "'+(edName||'Untitled level')+'"! Close this and press PLAY.');SFX.power();}
+  catch(err){sayMsg(err.message,true);SFX.hurt();}
+});
+saveBox.addEventListener('keydown',e=>{if(e.key==='Escape')closeSaveBox();});
 cv.addEventListener('click',()=>{if(codePending){codePending=false;openCodeBox();}});
 cv.addEventListener('pointerup',()=>{if(codePending)setTimeout(()=>{if(codePending){codePending=false;openCodeBox();}},350);});
 codeInput.addEventListener('keydown',e=>{if(e.key==='Escape')closeCodeBox();});
@@ -42,14 +89,27 @@ cv.addEventListener('contextmenu',e=>e.preventDefault());
 cv.addEventListener('wheel',e=>{if(state==='build'){e.preventDefault();edCam+=(Math.abs(e.deltaX)>Math.abs(e.deltaY)?e.deltaX:e.deltaY);}},{passive:false});
 /* touch controls: each finger is tracked, and you can slide between buttons */
 const touchEl=document.getElementById('touch'),shootBtn=document.getElementById('shootBtn'),activeTouch=new Map();
-const TKEYS=['TLeft','TRight','TJump','TShoot'];
+const TKEYS=['TLeft','TRight','TUp','TDown','TJump','TShoot'];
+const joy=document.getElementById('joy'),knob=document.getElementById('knob');let joyId=null,joyX=0,joyY=0;
 function syncTouch(){
   const now=new Set(activeTouch.values());
+  if(joyX<-0.3)now.add('TLeft');if(joyX>0.3)now.add('TRight');
+  if(joyY<-0.55&&Math.abs(joyX)<0.6)now.add('TUp');if(joyY>0.55&&Math.abs(joyX)<0.6)now.add('TDown');
   for(const k of TKEYS){const on=now.has(k);if(on&&!keys[k])pressed[k]=true;keys[k]=on;}
   for(const b of touchEl.querySelectorAll('button[data-k]'))b.classList.toggle('down',now.has(b.dataset.k));
 }
 function touchKeyAt(x,y){const el=document.elementFromPoint(x,y);const b=el&&el.closest?el.closest('#touch button[data-k]'):null;return b?b.dataset.k:null;}
+function joyMove(e){
+  const r=joy.getBoundingClientRect(),cx=r.left+r.width/2,cy=r.top+r.height/2,m=r.width*0.31;
+  let dx=e.clientX-cx,dy=e.clientY-cy;const d=Math.hypot(dx,dy);if(d>m){dx*=m/d;dy*=m/d;}
+  knob.style.transform=`translate(${dx}px,${dy}px)`;
+  const wasL=joyX<-0.3,wasR=joyX>0.3;joyX=dx/m;joyY=dy/m;
+  if((joyX<-0.3&&!wasL)||(joyX>0.3&&!wasR)){try{navigator.vibrate&&navigator.vibrate(6);}catch(err){}}
+  syncTouch();
+}
+function joyEnd(){joyId=null;joyX=0;joyY=0;knob.style.transform='';joy.classList.remove('active');syncTouch();}
 touchEl.addEventListener('pointerdown',e=>{
+  if(e.target.closest&&e.target.closest('#joy')){e.preventDefault();initAudio();joyId=e.pointerId;joy.classList.add('active');try{joy.setPointerCapture(e.pointerId);}catch(err){}joyMove(e);return;}
   const k=touchKeyAt(e.clientX,e.clientY);if(!k)return;
   e.preventDefault();initAudio();
   if(k==='KeyP'){pressed.KeyP=true;return;}
@@ -57,11 +117,12 @@ touchEl.addEventListener('pointerdown',e=>{
   try{navigator.vibrate&&navigator.vibrate(8);}catch(err){}
 });
 touchEl.addEventListener('pointermove',e=>{
+  if(e.pointerId===joyId){joyMove(e);return;}
   if(!activeTouch.has(e.pointerId))return;
   const k=touchKeyAt(e.clientX,e.clientY);
   if(k&&k!=='KeyP'&&k!==activeTouch.get(e.pointerId)){activeTouch.set(e.pointerId,k);syncTouch();}
 });
-const touchUp=e=>{if(activeTouch.delete(e.pointerId))syncTouch();};
+const touchUp=e=>{if(e.pointerId===joyId){joyEnd();return;}if(activeTouch.delete(e.pointerId))syncTouch();};
 touchEl.addEventListener('pointerup',touchUp);touchEl.addEventListener('pointercancel',touchUp);
 touchEl.addEventListener('contextmenu',e=>e.preventDefault());
 addEventListener('touchstart',()=>document.body.classList.add('touch'),{once:true,passive:true});
@@ -247,17 +308,42 @@ const ED_W=150,ES=0.9,EH=432;
 const TOOLS=['#','=','P','^','W','o','h','K','E','R','J','B','S','F','erase'];
 const TOOLNAME={'#':'Ground','=':'Bricks','P':'Pipe','^':'Cheese grater','W':'Toilet (power-up)','o':'Antidote vial','h':'Heart','K':'Checkpoint','E':'Cheese person','R':'Rat','J':'Cheese hopper','B':'Flying rat','S':'Start (Christmasy)','F':'Goal valve','erase':'Eraser'};
 const EDCHARS='#=P^WohKERJBSF';
-let edM=null,edTheme=0,edTool='#',edCam=0,edDirty=false,clearArm=0,edMsg=null;
+let edName='',edM=null,edTheme=0,edTool='#',edCam=0,edDirty=false,clearArm=0,edMsg=null;
 function blankCustom(){const m=[];for(let y=0;y<ROWS;y++)m.push(new Array(ED_W).fill(' '));
   for(let x=0;x<40;x++){m[13][x]='#';m[14][x]='#';}m[12][2]='S';m[12][36]='F';return m;}
 function loadCustom(){
   try{const d=JSON.parse(localStorage.getItem('christmasyCustom')||'null');
     if(d&&Array.isArray(d.rows)&&d.rows.length===ROWS){
       edM=d.rows.map(r=>{const a=String(r).split('').map(c=>EDCHARS.includes(c)?c:' ');while(a.length<ED_W)a.push(' ');return a.slice(0,ED_W);});
-      edTheme=clamp(Math.floor(+d.theme)||0,0,THEMES.length-1);return;}}catch(e){}
+      edTheme=clamp(Math.floor(+d.theme)||0,0,THEMES.length-1);edName=String(d.name||'').slice(0,20);return;}}catch(e){}
   edM=blankCustom();
 }
-function saveCustom(){try{localStorage.setItem('christmasyCustom',JSON.stringify({rows:edM.map(r=>r.join('')),theme:edTheme}));}catch(e){}}
+function saveCustom(){try{localStorage.setItem('christmasyCustom',JSON.stringify({rows:edM.map(r=>r.join('')),theme:edTheme,name:edName}));}catch(e){}}
+/* share codes: the whole level packed into one line of text */
+const CODE_PREFIX='CHRISTMASY-';
+function encodeLevel(){
+  let last=0;for(let x=0;x<ED_W;x++)for(let y=0;y<ROWS;y++)if(edM[y][x]!==' ')last=x;
+  const w=last+1;let str='';for(let y=0;y<ROWS;y++)for(let x=0;x<w;x++)str+=edM[y][x]===' '?'.':edM[y][x];
+  let out='',i=0;while(i<str.length){const c=str[i];let j=i;while(j<str.length&&str[j]===c)j++;out+=c+(j-i>1?(j-i):'');i=j;}
+  const json=JSON.stringify({v:1,n:edName,t:edTheme,w,d:out});
+  return CODE_PREFIX+btoa(unescape(encodeURIComponent(json))).replace(/=+$/,'');
+}
+function decodeLevel(code){
+  code=String(code||'').replace(/\s+/g,'');
+  if(!code.toUpperCase().startsWith(CODE_PREFIX))throw new Error('That doesn\'t look like a Christmasy level code.');
+  let b=code.slice(CODE_PREFIX.length);while(b.length%4)b+='=';
+  let o;try{o=JSON.parse(decodeURIComponent(escape(atob(b))));}catch(e){throw new Error('That code is broken or incomplete. Try copying it again.');}
+  const w=Math.floor(+o.w);
+  if(!o||o.v!==1||!(w>=1&&w<=ED_W)||typeof o.d!=='string'||o.d.length>20000)throw new Error('That code is broken or incomplete.');
+  const cells=[];const re=/([^0-9])(\d*)/g;let mm;
+  while((mm=re.exec(o.d))){const c=mm[1]==='.'?' ':mm[1],n=mm[2]?+mm[2]:1;if(!(c===' '||EDCHARS.includes(c))||n>ROWS*ED_W)throw new Error('That code has things the builder doesn\'t know.');for(let k=0;k<n;k++)cells.push(c);if(cells.length>ROWS*w)break;}
+  if(cells.length!==ROWS*w)throw new Error('That code is broken or incomplete.');
+  const m=[];for(let y=0;y<ROWS;y++){const row=new Array(ED_W).fill(' ');for(let x=0;x<w;x++)row[x]=cells[y*w+x];m.push(row);}
+  return{m,name:String(o.n||'').slice(0,20),theme:clamp(Math.floor(+o.t)||0,0,THEMES.length-1)};
+}
+const SLOT_COUNT=6;
+function readSlots(){try{const a=JSON.parse(localStorage.getItem('christmasySlots')||'[]');return Array.isArray(a)?a:[];}catch(e){return[];}}
+function writeSlots(a){try{localStorage.setItem('christmasySlots',JSON.stringify(a));return true;}catch(e){return false;}}
 function customToLevel(){
   let last=0;for(let x=0;x<ED_W;x++)for(let y=0;y<ROWS;y++)if(edM[y][x]!==' ')last=x;
   const w=Math.max(25,Math.min(ED_W,last+6)),m=[],spawns=[];let start=null,goal=null;
@@ -274,7 +360,7 @@ function playCustom(){
   saveCustom();custom=true;lives=5;vials=0;score=0;playFrames=0;checkpoint=null;loadLevel(edTheme,false);go('intro');
 }
 function openBuilder(){if(!edM)loadCustom();custom=false;edCam=clamp(edCam,0,ED_W*T-W/ES);go('build');}
-const EB={left:{x:580,y:EH+6,w:34,h:38},right:{x:616,y:EH+6,w:34,h:38},play:{x:654,y:EH+6,w:70,h:38},exit:{x:728,y:EH+6,w:68,h:38},
+const EB={save:{x:420,y:3,w:130,h:24},left:{x:580,y:EH+6,w:34,h:38},right:{x:616,y:EH+6,w:34,h:38},play:{x:654,y:EH+6,w:70,h:38},exit:{x:728,y:EH+6,w:68,h:38},
   theme:{x:556,y:3,w:116,h:24},clear:{x:678,y:3,w:116,h:24}};
 const toolRect=i=>({x:4+i*38,y:EH+6,w:36,h:38});
 const inPtr=b=>ptr.x>=b.x&&ptr.x<=b.x+b.w&&ptr.y>=b.y&&ptr.y<=b.y+b.h;
@@ -395,8 +481,8 @@ function update(){
       const n=STAGES.length;
       if(pressed.ArrowRight||pressed.KeyD||pressed.TRight)selIdx=(selIdx+1)%n;
       if(pressed.ArrowLeft||pressed.KeyA||pressed.TLeft)selIdx=(selIdx+n-1)%n;
-      if(pressed.ArrowDown||pressed.KeyS)selIdx=Math.min(n-1,selIdx+SEL.cols);
-      if(pressed.ArrowUp||pressed.KeyW)selIdx=Math.max(0,selIdx-SEL.cols);
+      if(pressed.ArrowDown||pressed.KeyS||pressed.TDown)selIdx=Math.min(n-1,selIdx+SEL.cols);
+      if(pressed.ArrowUp||pressed.KeyW||pressed.TUp)selIdx=Math.max(0,selIdx-SEL.cols);
       if(pressed.Escape||pressed.Backspace||(pressed.Click&&inBox(BACKBTN))){go('title');break;}
       if(pressed.Click){for(let i=0;i<n;i++)if(inBox(selRect(i))){selIdx=i;newGame(i);break;}break;}
       if(pressed.Enter||pressed.Space||pressed.TJump)newGame(selIdx);
@@ -417,11 +503,13 @@ function update(){
   }
 }
 function updateBuilder(){
+  if(edMsg&&--edMsg.t<=0)edMsg=null;
+  if(!saveBox.hidden)return;
   const sp=10;
   if(keys.ArrowLeft||keys.KeyA)edCam-=sp;if(keys.ArrowRight||keys.KeyD)edCam+=sp;
   if(ptr.down&&inPtr(EB.left))edCam-=sp;if(ptr.down&&inPtr(EB.right))edCam+=sp;
   edCam=clamp(edCam,0,ED_W*T-W/ES);
-  if(clearArm>0)clearArm--;if(edMsg&&--edMsg.t<=0)edMsg=null;
+  if(clearArm>0)clearArm--;
   if(pressed.Escape){saveCustom();go('title');return;}
   if(pressed.Enter){playCustom();return;}
   for(let i=0;i<9;i++)if(pressed['Digit'+(i+1)])edTool=TOOLS[i];
@@ -430,6 +518,7 @@ function updateBuilder(){
     TOOLS.forEach((t,i)=>{if(inBox(toolRect(i))){edTool=t;hit=true;}});
     if(inBox(EB.play)){playCustom();return;}
     if(inBox(EB.exit)){saveCustom();go('title');return;}
+    if(inBox(EB.save)){openSaveBox();return;}
     if(inBox(EB.theme)){hit=true;edTheme=(edTheme+1)%THEMES.length;saveCustom();edMsg={s:THEMES[edTheme].name,t:50};}
     if(inBox(EB.clear)){hit=true;if(clearArm>0){edM=blankCustom();saveCustom();clearArm=0;edMsg={s:'Level cleared',t:60};}else clearArm=150;}
     if(inBox(EB.left)||inBox(EB.right))hit=true;
@@ -1106,7 +1195,7 @@ function drawParts(){
 }
 function drawHUD(){
   rect(0,0,W,36,'rgba(20,10,4,.55)');
-  const label=custom?'MY LEVEL':stg().kind==='level'?`LEVEL ${stg().n}: ${stageName(levelIdx).toUpperCase()}`:stageLabel(levelIdx);
+  const label=custom?(edName||'My level').toUpperCase():stg().kind==='level'?`LEVEL ${stg().n}: ${stageName(levelIdx).toUpperCase()}`:stageLabel(levelIdx);
   txt(label,12,18,18,'#ffc93c','left');
   for(let i=0;i<3;i++)heart(W/2-30+i*30,8,18,i<P.hp?'#ff4d6d':'rgba(255,255,255,.2)');
   if(P.power){drawPowerIcon(P.power,W/2+66,7);rr(W/2+92,13,70,10,4,'rgba(255,255,255,.2)');
@@ -1210,9 +1299,10 @@ function drawBuilder(){
   ctx.restore();
   // top bar
   rect(0,0,W,30,'rgba(20,10,4,.78)');
-  txt('LEVEL BUILDER',10,16,17,'#ffc93c','left');
+  const ttl=edName?edName.toUpperCase().slice(0,14):'LEVEL BUILDER';txt(ttl,10,16,17,'#ffc93c','left');const ttlW=ctx.measureText(ttl).width;
   ctx.font='14px system-ui,sans-serif';ctx.textAlign='left';ctx.textBaseline='middle';ctx.fillStyle='#fff3d6';
-  ctx.fillText('Tool: '+TOOLNAME[edTool]+'   ·   drag to paint, right-click erases',148,16);
+  ctx.fillText('Tool: '+TOOLNAME[edTool],Math.max(148,ttlW+24),16);
+  btn(EB.save,'SAVE / SHARE','#3a86ff',14);
   btn(EB.theme,'THEME '+(edTheme+1),'#2a9d8f',14);
   btn(EB.clear,clearArm>0?'TAP TO CONFIRM':'CLEAR ALL',clearArm>0?'#e63946':'#8a5a32',clearArm>0?12:14);
   // scroll position bar
@@ -1283,7 +1373,7 @@ function render(){
       ctx.moveTo(ax+(r?10:-10)+(r?pulse:-pulse),by);ctx.lineTo(ax-(r?8:-8),by-12);ctx.lineTo(ax-(r?8:-8),by+12);ctx.closePath();ctx.fill();}}
   if(banner){txt(banner.s,W/2,110,34,'#ffd43b');if(banner.sub)txt(banner.sub,W/2,146,18,'#fff');}
   if(state==='intro'){panel(170);
-    if(custom){txt('YOUR LEVEL',W/2,H/2-36,26,'#fff');txt('MY LEVEL',W/2,H/2+4,42,'#ffc93c');
+    if(custom){txt('YOUR LEVEL',W/2,H/2-36,26,'#fff');txt((edName||'My level').toUpperCase(),W/2,H/2+4,42,'#ffc93c');
       ctx.save();ctx.font='15px system-ui';ctx.textAlign='center';ctx.fillStyle='#fff3d6';ctx.fillText('Reach the shut-off valve!  (Pause or press B to go back to the builder)',W/2,H/2+48);ctx.restore();}
     else if(stg().kind==='level'){txt(`LEVEL ${stg().n} of 30`,W/2,H/2-40,26,'#fff');txt(stageName(levelIdx).toUpperCase(),W/2,H/2+2,40,'#ffc93c');
       ctx.save();ctx.font='15px system-ui';ctx.textAlign='center';ctx.fillStyle='#fff3d6';

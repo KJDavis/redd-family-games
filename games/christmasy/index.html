@@ -27,6 +27,11 @@ canvas{display:block;width:100%;aspect-ratio:800/480;border-radius:10px;backgrou
 #touch .grp{display:flex;gap:12px;align-items:center}
 #touch button{width:74px;height:74px;border-radius:50%;border:0;font:400 22px "Lilita One",system-ui;color:#3a2108;background:var(--cheese);box-shadow:0 5px 0 #9a5d12;touch-action:none;-webkit-tap-highlight-color:transparent;transition:transform .05s}
 #touch button.big{width:96px;height:96px}
+#joy{position:relative;width:118px;height:118px;border-radius:50%;background:radial-gradient(circle,rgba(255,201,60,.18) 0 45%,rgba(255,201,60,.32) 46% 100%);border:3px solid var(--cheese);box-shadow:inset 0 0 0 6px rgba(0,0,0,.12);touch-action:none;flex:none}
+#joy::before,#joy::after{content:'';position:absolute;top:50%;width:0;height:0;margin-top:-8px;border:8px solid transparent}
+#joy::before{left:8px;border-right-color:rgba(255,201,60,.8);border-left:0}#joy::after{right:8px;border-left-color:rgba(255,201,60,.8);border-right:0}
+#knob{position:absolute;left:50%;top:50%;width:56px;height:56px;margin:-28px 0 0 -28px;border-radius:50%;background:var(--cheese);box-shadow:0 5px 0 #9a5d12,inset 0 -6px 0 rgba(0,0,0,.12);pointer-events:none}
+#joy.active #knob{box-shadow:0 2px 0 #9a5d12,inset 0 -4px 0 rgba(0,0,0,.12)}
 #touch button.sm{width:48px;height:48px;font-size:16px;background:#f4e3bf;box-shadow:0 4px 0 #9a5d12}
 #touch button.down{transform:translateY(4px);box-shadow:0 1px 0 #9a5d12}
 #touch button.off{opacity:.35}
@@ -48,6 +53,7 @@ body.touch #touch{display:flex}
   #touch{position:fixed;left:0;right:0;bottom:12px;max-width:none;padding:0 max(10px,env(safe-area-inset-left));pointer-events:none;align-items:flex-end}
   #touch .grp{pointer-events:auto;gap:8px}
   #touch>.grp:first-child,#touch>.grp:last-child{width:130px;flex-wrap:wrap;justify-content:center}
+  #joy{opacity:.9}
   #touch button{opacity:.85;width:60px;height:60px}
   #touch button.big{width:120px;height:72px;border-radius:36px}
   #touch button.off{opacity:.25}
@@ -65,6 +71,27 @@ body.touch #touch{display:flex}
 #codebox .ok{background:#3ddc84;color:#0d3a22}#codebox .no{background:#8a5a32;color:#fff}
 #codemsg{min-height:1.3em;margin:8px 0 0;font-size:15px;color:#ff9b8a}
 #codebox.shake .card{animation:shk .35s}
+#savebox{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;background:rgba(20,10,4,.65);border-radius:18px;padding:8px}
+#savebox[hidden]{display:none}
+#savebox .card{background:#3a2614;border:3px solid var(--cheese);border-radius:16px;padding:14px 16px;width:min(96%,520px);max-height:100%;overflow:auto;box-shadow:0 10px 30px #0009;text-align:left}
+#savebox h2{font:400 24px/1.1 "Lilita One",system-ui;color:var(--cheese);margin:0 0 10px;text-align:center}
+#savebox h3{font:400 17px/1.2 "Lilita One",system-ui;color:#fff3d6;margin:14px 0 6px}
+#savebox .lab{display:block;font-size:14px;margin-bottom:4px;color:#d8c7a8}
+#savebox input,#savebox textarea{width:100%;font:16px/1.3 system-ui,sans-serif;padding:8px 10px;border-radius:10px;border:2px solid #9a5d12;background:#fff8e6;color:#2a1606;outline:none;resize:none}
+#savebox textarea{font:13px/1.3 ui-monospace,Menlo,monospace;word-break:break-all}
+#savebox input:focus,#savebox textarea:focus{border-color:#2a9d8f;box-shadow:0 0 0 3px #2a9d8f55}
+#savebox .small{font-size:13px;margin:0 0 6px;color:#d8c7a8}
+#savebox .row{display:flex;gap:10px;margin-top:8px}
+#savebox button{flex:1;min-height:44px;border:0;border-radius:10px;font:400 17px "Lilita One",system-ui;cursor:pointer}
+#savebox .ok{background:#3ddc84;color:#0d3a22}#savebox .no{background:#8a5a32;color:#fff}#savebox .warn{background:#ffb627;color:#3a2108}
+#slots{display:grid;gap:6px}
+.slot{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:6px;align-items:center;background:#2a1a0c;border-radius:10px;padding:6px 8px}
+.slot b{display:block;font:400 15px "Lilita One",system-ui;color:#fff3d6;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.slot span{font-size:12px;color:#b8a688}
+.slot button{min-height:40px;padding:0 12px;flex:none;font-size:15px}
+.slot button:disabled{opacity:.35;cursor:default}
+#savemsg{min-height:1.3em;margin:10px 0 0;font-size:15px;color:#7dffa8;text-align:center}
+#savemsg.bad{color:#ff9b8a}
 @keyframes shk{20%{transform:translateX(-8px)}40%{transform:translateX(8px)}60%{transform:translateX(-5px)}80%{transform:translateX(5px)}}
 </style>
 <div class="wrap">
@@ -76,9 +103,24 @@ body.touch #touch{display:flex}
       <div class="row"><button type="submit" class="ok">OK</button><button type="button" class="no" id="codecancel">Cancel</button></div>
       <p id="codemsg" role="status"></p>
     </div></form>
+    <div id="savebox" hidden><div class="card">
+      <h2>Save &amp; share your level</h2>
+      <label class="lab" for="lvname">Level name</label>
+      <input id="lvname" type="text" maxlength="20" placeholder="My Awesome Level" autocomplete="off" spellcheck="false">
+      <h3>Save slots</h3>
+      <div id="slots"></div>
+      <h3>Share code</h3>
+      <p class="small">Copy this code and send it to a friend. They paste it into "Load a code" in their own Level Builder.</p>
+      <textarea id="sharecode" readonly rows="3" aria-label="Share code"></textarea>
+      <div class="row"><button type="button" class="ok" id="copycode">Copy code</button></div>
+      <h3>Load a code</h3>
+      <textarea id="loadcode" rows="3" placeholder="Paste a level code here" aria-label="Level code to load" spellcheck="false"></textarea>
+      <div class="row"><button type="button" class="ok" id="loadbtn">Load this level</button><button type="button" class="no" id="saveclose">Close</button></div>
+      <p id="savemsg" role="status"></p>
+    </div></div>
   </div>
   <div id="touch">
-    <div class="grp"><button data-k="TLeft" aria-label="Left">◀</button><button data-k="TRight" aria-label="Right">▶</button></div>
+    <div class="grp"><div id="joy" role="slider" aria-label="Joystick: drag left or right to move"><div id="knob"></div></div></div>
     <div class="grp mid"><button class="sm" data-k="KeyP" aria-label="Pause">❚❚</button><button class="sm" id="fs" aria-label="Full screen">⛶</button></div>
     <div class="grp"><button data-k="TShoot" id="shootBtn" class="off" aria-label="Throw plunger">🪠</button><button class="big" data-k="TJump">JUMP</button></div>
   </div>
