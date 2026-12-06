@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
 <title>Christmasy vs. the Cheese Plague</title>
 <style>
 /* VOICE: goofy-heroic arcade cartridge. IDEA: a game cabinet bezel around a canvas.
@@ -102,6 +102,8 @@ body.full .cab{width:min(100vw,calc(100dvh * 800 / 480));max-width:none;padding:
 body.full canvas{border-radius:0}
 /* phone turned sideways: keep room on the sides for the joystick and buttons */
 @media (pointer:coarse) and (orientation:landscape){body.full .cab{width:min(calc(100vw - 270px),calc(100dvh * 800 / 480))}}
+/* version label: tiny and see-through, taps go straight through it */
+#ver{position:fixed;left:50%;bottom:2px;transform:translateX(-50%);margin:0;font:11px/1 ui-monospace,Menlo,monospace;color:var(--ink);opacity:.45;pointer-events:none;white-space:nowrap;z-index:3}
 @keyframes shk{20%{transform:translateX(-8px)}40%{transform:translateX(8px)}60%{transform:translateX(-5px)}80%{transform:translateX(5px)}}
 </style>
 <div class="wrap">
@@ -140,6 +142,7 @@ body.full canvas{border-radius:0}
   Stomp cheese-people to cure them, land on toilets to flush out power-ups, grab green antidote vials, and shut off the valve at the end of each level.</p>
 </div>
 <a class="back" href="../../index.html">← All games</a>
+<p id="ver" aria-label="Game version"></p>
 <script type="module" src="./src/main.js"></script>
 </body>
 </html>
