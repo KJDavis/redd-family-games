@@ -342,7 +342,11 @@ function killPlayer(){
   lives--;SFX.die();P.vy=0;P.vx=0;P.inv=0;shake=10;go('dead');
 }
 const hi2=t=>760+(t%3)*60;
-function givePower(k){P.power=k;P.powerT=P.powerMax=POWERS[k].t;SFX.power();banner={s:POWERS[k].name,t:90,sub:POWERS[k].hint};}
+// On a phone or tablet there's no X key, so tell them to tap the 🪠 button instead.
+const isTouch=()=>document.body.classList.contains('touch')||matchMedia('(pointer:coarse)').matches;
+function givePower(k){P.power=k;P.powerT=P.powerMax=POWERS[k].t;SFX.power();
+  const hint=k==='plunger'&&isTouch()?'Tap 🪠 to throw plungers':POWERS[k].hint;
+  banner={s:POWERS[k].name,t:90,sub:hint};}
 function flush(tx,ty){
   lvl.m[ty][tx]='w';usedToilets.push({tx,ty,t:0});SFX.flush();P.vy=kJumpHeld()?-11:-9;
   const kinds=['plunger','bubble','spring'];
@@ -1318,3 +1322,5 @@ function frame(now){
   render();requestAnimationFrame(frame);
 }
 requestAnimationFrame(frame);
+// Pause by itself if you switch apps, change tabs, or lock your phone.
+document.addEventListener('visibilitychange',()=>{if(document.hidden&&state==='play')go('paused');});
