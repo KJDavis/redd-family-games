@@ -10,7 +10,7 @@
    TYPE: Lilita One + system sans. LAYOUT: game first, controls help below. */
 :root{color-scheme:light dark;--bg:light-dark(#2b1d12,#140d08);--ink:#fff3d6;--cheese:#ffc93c}
 *{box-sizing:border-box;min-width:0}
-body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,sans-serif;overflow-x:clip}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,sans-serif;overflow-x:clip;touch-action:manipulation} /* manipulation = no double-tap zoom */
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 </style>
 <link href="https://fonts.googleapis.com/css2?family=Lilita+One&display=swap" rel="stylesheet">
@@ -78,7 +78,7 @@ body.touch #touch{display:flex}
 #savebox h3{font:400 17px/1.2 "Lilita One",system-ui;color:#fff3d6;margin:14px 0 6px}
 #savebox .lab{display:block;font-size:14px;margin-bottom:4px;color:#d8c7a8}
 #savebox input,#savebox textarea{width:100%;font:16px/1.3 system-ui,sans-serif;padding:8px 10px;border-radius:10px;border:2px solid #9a5d12;background:#fff8e6;color:#2a1606;outline:none;resize:none}
-#savebox textarea{font:13px/1.3 ui-monospace,Menlo,monospace;word-break:break-all}
+#savebox textarea{font:16px/1.3 ui-monospace,Menlo,monospace;word-break:break-all} /* 16px or more stops iPhones from zooming in when you tap it */
 #savebox input:focus,#savebox textarea:focus{border-color:#2a9d8f;box-shadow:0 0 0 3px #2a9d8f55}
 #savebox .small{font-size:13px;margin:0 0 6px;color:#d8c7a8}
 #savebox .row{display:flex;gap:10px;margin-top:8px}
@@ -92,6 +92,16 @@ body.touch #touch{display:flex}
 .slot button:disabled{opacity:.35;cursor:default}
 #savemsg{min-height:1.3em;margin:10px 0 0;font-size:15px;color:#7dffa8;text-align:center}
 #savemsg.bad{color:#ff9b8a}
+/* ---------- full-screen mode (body gets the class "full") ---------- */
+.fsdesk{border:0;border-radius:10px;padding:8px 14px;font:400 16px "Lilita One",system-ui;color:#3a2108;background:var(--cheese);box-shadow:0 4px 0 #9a5d12;cursor:pointer}
+@media (pointer:coarse){.fsdesk{display:none}}
+body.full{overflow:hidden;background:#000}
+body.full h1,body.full .help,body.full .rot,body.full .back,body.full .fsdesk{display:none}
+body.full .wrap{position:fixed;inset:0;height:100%;min-height:0;padding:0;gap:8px;justify-content:center}
+body.full .cab{width:min(100vw,calc(100dvh * 800 / 480));max-width:none;padding:0;border-radius:0;background:none;box-shadow:none}
+body.full canvas{border-radius:0}
+/* phone turned sideways: keep room on the sides for the joystick and buttons */
+@media (pointer:coarse) and (orientation:landscape){body.full .cab{width:min(calc(100vw - 270px),calc(100dvh * 800 / 480))}}
 @keyframes shk{20%{transform:translateX(-8px)}40%{transform:translateX(8px)}60%{transform:translateX(-5px)}80%{transform:translateX(5px)}}
 </style>
 <div class="wrap">
@@ -124,6 +134,7 @@ body.touch #touch{display:flex}
     <div class="grp mid"><button class="sm" data-k="KeyP" aria-label="Pause">❚❚</button><button class="sm" id="fs" aria-label="Full screen">⛶</button></div>
     <div class="grp"><button data-k="TShoot" id="shootBtn" class="off" aria-label="Throw plunger">🪠</button><button class="big" data-k="TJump">JUMP</button></div>
   </div>
+  <button type="button" class="fsdesk" id="fs2">⛶ Full screen</button>
   <p class="rot">Tip: turn your phone sideways for a bigger game screen</p>
   <p class="help"><b>Move:</b> ← → or A D &nbsp; <b>Jump:</b> Space / ↑ / W (hold to jump higher) &nbsp; <b>Throw plunger:</b> X (with the power-up) &nbsp; <b>Pause:</b> P<br>
   Stomp cheese-people to cure them, land on toilets to flush out power-ups, grab green antidote vials, and shut off the valve at the end of each level.</p>

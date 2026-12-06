@@ -126,15 +126,33 @@ const touchUp=e=>{if(e.pointerId===joyId){joyEnd();return;}if(activeTouch.delete
 touchEl.addEventListener('pointerup',touchUp);touchEl.addEventListener('pointercancel',touchUp);
 touchEl.addEventListener('contextmenu',e=>e.preventDefault());
 addEventListener('touchstart',()=>document.body.classList.add('touch'),{once:true,passive:true});
-const fsBtn=document.getElementById('fs');
-if(!(document.fullscreenEnabled||document.webkitFullscreenEnabled))fsBtn.style.display='none';
-fsBtn.addEventListener('click',()=>{
-  try{const d=document,el=d.documentElement;
-    if(d.fullscreenElement||d.webkitFullscreenElement){(d.exitFullscreen||d.webkitExitFullscreen).call(d);return;}
-    const r=(el.requestFullscreen||el.webkitRequestFullscreen).call(el);
-    if(r&&r.then)r.then(()=>{try{screen.orientation.lock('landscape').catch(()=>{});}catch(e){}}).catch(()=>{fsBtn.style.display='none';});
-  }catch(e){fsBtn.style.display='none';}
-});
+/* ---------- full-screen mode ----------
+   Adding the class "full" to <body> hides everything but the game (see index.html).
+   If the browser can, we ALSO ask for real full screen to hide the browser's bars.
+   iPhones can't do that for web pages, but they still get the "full" look. */
+const fsBtns=[document.getElementById('fs'),document.getElementById('fs2')];
+const nativeFull=()=>document.fullscreenElement||document.webkitFullscreenElement;
+function setFull(on){
+  document.body.classList.toggle('full',on);
+  for(const b of fsBtns)b.setAttribute('aria-label',on?'Exit full screen':'Full screen');
+  fsBtns[1].textContent=on?'Exit full screen':'⛶ Full screen';
+}
+function toggleFull(){
+  const d=document,el=d.documentElement,on=!d.body.classList.contains('full');
+  setFull(on);
+  try{
+    if(!on){if(nativeFull())(d.exitFullscreen||d.webkitExitFullscreen).call(d);return;}
+    const ask=el.requestFullscreen||el.webkitRequestFullscreen;if(!ask)return;
+    const r=ask.call(el);
+    if(r&&r.then)r.then(()=>{try{screen.orientation.lock('landscape').catch(()=>{});}catch(e){}}).catch(()=>{});
+  }catch(e){}
+}
+for(const b of fsBtns)b.addEventListener('click',()=>{toggleFull();b.blur();});
+// If they leave real full screen another way (like pressing Esc), turn the "full" look off too.
+for(const ev of ['fullscreenchange','webkitfullscreenchange'])
+  document.addEventListener(ev,()=>{if(!nativeFull())setFull(false);});
+// If the browser said no to real full screen, Esc still turns the "full" look off.
+addEventListener('keydown',e=>{if(e.key==='Escape'&&document.body.classList.contains('full')&&!nativeFull())setFull(false);});
 const kLeft=()=>keys.ArrowLeft||keys.KeyA||keys.TLeft;
 const kRight=()=>keys.ArrowRight||keys.KeyD||keys.TRight;
 const kJumpHeld=()=>keys.Space||keys.ArrowUp||keys.KeyW||keys.KeyZ||keys.TJump;
