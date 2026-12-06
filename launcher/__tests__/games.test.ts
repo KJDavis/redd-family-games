@@ -4,13 +4,21 @@ import { gameHref, listGames } from '../games';
 describe('listGames', () => {
   it('reads slug from the folder and sorts by title', () => {
     const games = listGames({
-      '../games/zoo/game.json': { title: 'Zoo Run', description: 'Run!', emoji: '🦒' },
+      '../games/zoo/game.json': { title: 'Zoo Run', description: 'Run!', emoji: '🦒', author: 'Pat R' },
       '../games/quest/game.json': { title: 'Reunion Quest', draft: true },
     });
     expect(games).toEqual([
-      { slug: 'quest', title: 'Reunion Quest', description: '', emoji: '🎮', draft: true },
-      { slug: 'zoo', title: 'Zoo Run', description: 'Run!', emoji: '🦒', draft: false },
+      { slug: 'quest', title: 'Reunion Quest', description: '', emoji: '🎮', author: '', draft: true },
+      { slug: 'zoo', title: 'Zoo Run', description: 'Run!', emoji: '🦒', author: 'Pat R', draft: false },
     ]);
+  });
+
+  it('trims the author and ignores one that is not text', () => {
+    const games = listGames({
+      '../games/a/game.json': { title: 'A', author: '  Sam B  ' },
+      '../games/b/game.json': { title: 'B', author: 42 },
+    });
+    expect(games.map((g) => g.author)).toEqual(['Sam B', '']);
   });
 
   it('skips entries without a usable title', () => {

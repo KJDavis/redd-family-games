@@ -38,6 +38,9 @@ export const Launcher: React.FC<LauncherProps> = ({ games }) => (
                   {game.description && (
                     <span className="mt-1 text-sm text-text-secondary">{game.description}</span>
                   )}
+                  {game.author && (
+                    <span className="mt-2 text-xs font-medium text-text-tertiary">by {game.author}</span>
+                  )}
                 </span>
               </a>
             </li>

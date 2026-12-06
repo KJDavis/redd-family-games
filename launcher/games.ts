@@ -5,6 +5,8 @@ export interface GameInfo {
   title: string;
   description: string;
   emoji: string;
+  /** Who made it, e.g. "Sariah D". Empty when game.json has no author. */
+  author: string;
   /** Drafts still show up, with a "Work in progress" badge. */
   draft: boolean;
 }
@@ -27,6 +29,7 @@ export function listGames(modules: Record<string, unknown>): GameInfo[] {
           title: data['title'],
           description: typeof data['description'] === 'string' ? data['description'] : '',
           emoji: typeof data['emoji'] === 'string' ? data['emoji'] : '🎮',
+          author: typeof data['author'] === 'string' ? data['author'].trim() : '',
           draft: data['draft'] === true,
         },
       ];
