@@ -126,6 +126,12 @@ const touchUp=e=>{if(e.pointerId===joyId){joyEnd();return;}if(activeTouch.delete
 touchEl.addEventListener('pointerup',touchUp);touchEl.addEventListener('pointercancel',touchUp);
 touchEl.addEventListener('contextmenu',e=>e.preventDefault());
 addEventListener('touchstart',()=>document.body.classList.add('touch'),{once:true,passive:true});
+/* stop accidental pinch-zoom: when two thumbs move at once (joystick + a button) and one slips
+   off a control, phones treat it as a pinch and zoom in, hiding the controls.
+   "gesturestart" is the iPhone/iPad pinch; the touchmove check covers other phones. */
+const inForm=t=>t&&t.closest&&t.closest('#codebox,#savebox');
+document.addEventListener('gesturestart',e=>{if(!inForm(e.target))e.preventDefault();},{passive:false});
+document.addEventListener('touchmove',e=>{if(e.touches.length>1&&!inForm(e.target))e.preventDefault();},{passive:false});
 /* ---------- full-screen mode ----------
    Adding the class "full" to <body> hides everything but the game (see index.html).
    If the browser can, we ALSO ask for real full screen to hide the browser's bars.
