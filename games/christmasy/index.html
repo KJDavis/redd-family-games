@@ -19,25 +19,70 @@ body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,sans
 <style>
 .wrap{display:flex;flex-direction:column;align-items:center;padding:14px max(3vw,8px) 24px;gap:12px}
 h1{font:400 clamp(24px,4vw,38px)/1.05 "Lilita One",system-ui;margin:0;color:var(--cheese);text-shadow:0 3px 0 #8a4b0f;text-align:center}
-.cab{width:100%;max-width:980px;padding:10px;border-radius:18px;background:linear-gradient(#ffcf4a,#e8a420);box-shadow:0 10px 0 #9a5d12,0 20px 40px #0008}
+.cab{position:relative;width:100%;max-width:980px;padding:10px;border-radius:18px;background:linear-gradient(#ffcf4a,#e8a420);box-shadow:0 10px 0 #9a5d12,0 20px 40px #0008}
 canvas{display:block;width:100%;aspect-ratio:800/480;border-radius:10px;background:#000;touch-action:none;image-rendering:pixelated}
 .help{max-width:980px;text-align:center;font-size:14px;opacity:.85}
 .help b{color:var(--cheese)}
-#touch{display:none;width:100%;max-width:980px;justify-content:space-between;gap:12px;user-select:none;-webkit-user-select:none}
-#touch .grp{display:flex;gap:12px}
-#touch button{width:72px;height:72px;border-radius:50%;border:0;font:400 22px "Lilita One",system-ui;color:#3a2108;background:var(--cheese);box-shadow:0 5px 0 #9a5d12;touch-action:none}
+#touch{display:none;width:100%;max-width:980px;justify-content:space-between;align-items:center;gap:10px;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;touch-action:none}
+#touch .grp{display:flex;gap:12px;align-items:center}
+#touch button{width:74px;height:74px;border-radius:50%;border:0;font:400 22px "Lilita One",system-ui;color:#3a2108;background:var(--cheese);box-shadow:0 5px 0 #9a5d12;touch-action:none;-webkit-tap-highlight-color:transparent;transition:transform .05s}
 #touch button.big{width:96px;height:96px}
-@media (pointer:coarse){#touch{display:flex}}
-.back{position:absolute;left:10px;top:10px;padding:6px 10px;border-radius:8px;background:#0006;color:var(--ink);font-size:13px;text-decoration:none}
+#touch button.sm{width:48px;height:48px;font-size:16px;background:#f4e3bf;box-shadow:0 4px 0 #9a5d12}
+#touch button.down{transform:translateY(4px);box-shadow:0 1px 0 #9a5d12}
+#touch button.off{opacity:.35}
+.back{position:absolute;left:10px;top:10px;z-index:2;padding:6px 10px;border-radius:8px;background:#0006;color:var(--ink);font-size:13px;text-decoration:none}
 .back:hover{background:#000a}
+.rot{display:none;margin:0;font-size:13px;opacity:.7;text-align:center}
+@media (pointer:coarse){
+  body{overscroll-behavior:none;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+  h1,.help{display:none}
+  .wrap{min-height:100svh;justify-content:center;padding:8px;gap:12px}
+  .cab{padding:4px;border-radius:12px;box-shadow:0 5px 0 #9a5d12}
+  #touch{display:flex}
+}
+body.touch #touch{display:flex}
+@media (pointer:coarse) and (orientation:portrait){.rot{display:block}}
+@media (pointer:coarse) and (orientation:landscape){
+  .wrap{padding:4px}
+  .cab{width:min(calc(100vw - 270px),calc((100svh - 14px)*800/480))}
+  #touch{position:fixed;left:0;right:0;bottom:12px;max-width:none;padding:0 max(10px,env(safe-area-inset-left));pointer-events:none;align-items:flex-end}
+  #touch .grp{pointer-events:auto;gap:8px}
+  #touch>.grp:first-child,#touch>.grp:last-child{width:130px;flex-wrap:wrap;justify-content:center}
+  #touch button{opacity:.85;width:60px;height:60px}
+  #touch button.big{width:120px;height:72px;border-radius:36px}
+  #touch button.off{opacity:.25}
+  #touch .mid{position:fixed;top:8px;right:max(10px,env(safe-area-inset-right))}
+  #touch .mid button{opacity:.7}
+}
+#codebox{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;background:rgba(20,10,4,.6);border-radius:18px}
+#codebox[hidden]{display:none}
+#codebox .card{background:#3a2614;border:3px solid var(--cheese);border-radius:16px;padding:16px 18px;width:min(92%,360px);text-align:center;box-shadow:0 10px 30px #0009}
+#codebox h2{font:400 24px/1.1 "Lilita One",system-ui;color:var(--cheese);margin:0 0 10px}
+#codebox input{width:100%;font:400 18px "Lilita One",system-ui;letter-spacing:.04em;text-transform:uppercase;padding:10px 12px;border-radius:10px;border:2px solid #9a5d12;background:#fff8e6;color:#2a1606;outline:none}
+#codebox input:focus{border-color:#2a9d8f;box-shadow:0 0 0 3px #2a9d8f55}
+#codebox .row{display:flex;gap:10px;margin-top:12px}
+#codebox button{flex:1;min-height:44px;border:0;border-radius:10px;font:400 18px "Lilita One",system-ui;cursor:pointer}
+#codebox .ok{background:#3ddc84;color:#0d3a22}#codebox .no{background:#8a5a32;color:#fff}
+#codemsg{min-height:1.3em;margin:8px 0 0;font-size:15px;color:#ff9b8a}
+#codebox.shake .card{animation:shk .35s}
+@keyframes shk{20%{transform:translateX(-8px)}40%{transform:translateX(8px)}60%{transform:translateX(-5px)}80%{transform:translateX(5px)}}
 </style>
 <div class="wrap">
   <h1>Christmasy vs. the Cheese Plague</h1>
-  <div class="cab"><canvas id="game" width="800" height="480"></canvas></div>
+  <div class="cab"><canvas id="game" width="800" height="480"></canvas>
+    <form id="codebox" hidden autocomplete="off"><div class="card">
+      <h2>Secret code</h2>
+      <input id="codeinput" type="text" maxlength="24" autocapitalize="characters" autocorrect="off" spellcheck="false" placeholder="type the secret..." aria-label="Secret code">
+      <div class="row"><button type="submit" class="ok">OK</button><button type="button" class="no" id="codecancel">Cancel</button></div>
+      <p id="codemsg" role="status"></p>
+    </div></form>
+  </div>
   <div id="touch">
     <div class="grp"><button data-k="TLeft" aria-label="Left">◀</button><button data-k="TRight" aria-label="Right">▶</button></div>
-    <div class="grp"><button data-k="TShoot" aria-label="Throw">🪠</button><button class="big" data-k="TJump">JUMP</button></div>
+    <div class="grp mid"><button class="sm" data-k="KeyP" aria-label="Pause">❚❚</button><button class="sm" id="fs" aria-label="Full screen">⛶</button></div>
+    <div class="grp"><button data-k="TShoot" id="shootBtn" class="off" aria-label="Throw plunger">🪠</button><button class="big" data-k="TJump">JUMP</button></div>
   </div>
+  <p class="rot">Tip: turn your phone sideways for a bigger game screen</p>
   <p class="help"><b>Move:</b> ← → or A D &nbsp; <b>Jump:</b> Space / ↑ / W (hold to jump higher) &nbsp; <b>Throw plunger:</b> X (with the power-up) &nbsp; <b>Pause:</b> P<br>
   Stomp cheese-people to cure them, land on toilets to flush out power-ups, grab green antidote vials, and shut off the valve at the end of each level.</p>
 </div>
