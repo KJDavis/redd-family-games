@@ -8,10 +8,13 @@ description: Start a brand-new game in this repo from the Star Catcher template.
 1. **Get the idea.** If they haven't said, ask what the game is about and what
    to call it (one question at a time, keep it fun). Turn the name into a
    folder name: lowercase with dashes, e.g. "Space Dodge" → `space-dodge`.
+   Also ask **who's making it**, for the "by ___" line on the home page.
+   The site is public, so use a first name and last initial (like
+   "Sariah D") or a nickname, never a full name.
 
 2. **Create it:**
    ```bash
-   npm run new-game -- <folder-name> "<Game Title>"
+   npm run new-game -- <folder-name> "<Game Title>" --author "<Name>"
    ```
 
 3. **Personalize `games/<folder-name>/game.json`:** pick an emoji that fits and
