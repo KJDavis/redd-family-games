@@ -1479,7 +1479,7 @@ function drawCredits(){
   txt('CREDITS',W/2,48,40,'#ffc93c');
   txt('Christmasy vs. the Cheese Plague',W/2,92,22,'#fff');
   txt('All characters created by',W/2,140,20,'#fff3d6');
-  txt('Joden Davis and Sariah Davis',W/2,184,40,'#7fd3ff');
+  txt('Joden and Sariah',W/2,184,40,'#7fd3ff');
   // character parade
   const gy=372;rect(0,gy,W,4,'rgba(255,255,255,.2)');
   const cast=[
