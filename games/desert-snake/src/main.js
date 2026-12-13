@@ -370,7 +370,7 @@ function die(why){deathBy=why||'';
   ovP.textContent=(deathBy==='mine'?'Boom! You hit a mine. ':deathBy==='cactus'?'Ouch, a cactus! ':deathBy==='self'?'You bit yourself! ':'You hit the wall! ')+`You ate ${eaten} fruit for ${score} point${score===1?'':'s'}.`+(score>0&&score===best?' New best!':` Best: ${best}.`);
   go.textContent='Play again';ov.hidden=false;go.focus();
 }
-function win(){state='over';ovT.textContent='You filled the desert!';ovP.textContent=`Perfect run: ${score} points.`;go.textContent='Play again';ov.hidden=false}
+function win(){state='over';ovT.textContent='You filled the desert!';ovP.textContent=`Perfect run: ${score} points.`;go.textContent='Play again';ov.hidden=false;go.focus()}
 function timeUp(){state='over';ovT.textContent="Time's up!";ovP.textContent=`You ate ${eaten} fruit for ${score} point${score===1?'':'s'} in 90 seconds.`+(score>0&&score===best?' New best!':` Best: ${best}.`);go.textContent='Play again';ov.hidden=false;go.focus()}
 function fmt(ms){const s=Math.ceil(ms/1000);return Math.floor(s/60)+':'+String(s%60).padStart(2,'0')}
 function showMenu(){state='ready';ov.hidden=true;menu.hidden=false;loadBest();$('startB').focus()}
