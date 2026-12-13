@@ -1,20 +1,28 @@
-// Desert Snake: the whole game (menus, snake, fruit, modes, drawing).
-// Made in Claude Desktop and brought into this repo as-is.
+// Desert Snake: menus, controls and drawing.
+// The game rules (points, speeds, timings, win/lose checks) live in rules.ts.
+// Made in Claude Desktop and brought into this repo.
+import {
+  GRID_SIZE, DIRS, MAX_QUEUED_TURNS, canTurn, nextHead,
+  SPEEDS_MS, DEFAULT_SPEED_MS, stepTime,
+  TIERS as TIER_RULES, TIER_IDS, tierChance, pickTier, fruitsOnBoard,
+  CACTUS_EVERY, CACTUS_LIFE, CACTUS_ALMOST_GONE, CACTUS_SAFE_DISTANCE, CACTUS_SAFE_AHEAD,
+  MINES_EVERY, MINE_ARM_MS, MINE_SAFE_DISTANCE, MINE_SAFE_AHEAD, minesForWave, isEvery,
+  TIME_ATTACK_MS, STORM, bestScoreKey,
+} from './rules';
 
-const N=20,cv=document.getElementById('cv'),ctx=cv.getContext('2d');
+const N=GRID_SIZE,cv=document.getElementById('cv'),ctx=cv.getContext('2d');
 const $=id=>document.getElementById(id);
 const menu=$('menu'),ov=$('ov'),ovT=$('ovT'),ovP=$('ovP'),go=$('go'),scoreEl=$('score'),bestEl=$('best');
-const DIRS={up:[0,-1],down:[0,1],left:[-1,0],right:[1,0]};
-let snake,prev,dir,queue,foods=[],score,eaten,best=0,state='ready',speed=110,wrap=false,acc=0,last=0,cell=20,eatFlash=0,dunes=[],pops=[],cacti=[],deathBy='';
+let snake,prev,dir,queue,foods=[],score,eaten,best=0,state='ready',speed=DEFAULT_SPEED_MS,wrap=false,acc=0,last=0,cell=20,eatFlash=0,dunes=[],pops=[],cacti=[],deathBy='';
 const MODES=[
- {id:'cacti',short:'Cacti',name:'Cactus bloom',desc:'A cactus sprouts every 5 fruits and sinks after 10 more.',def:true},
+ {id:'cacti',short:'Cacti',name:'Cactus bloom',desc:`A cactus sprouts every ${CACTUS_EVERY} fruits and sinks after ${CACTUS_LIFE} more.`,def:true},
  {id:'wrap',short:'Wrap',name:'Wrap around',desc:'Slide through a wall and come out the other side.'},
  {id:'speedup',short:'Speed up',name:'Speed up',desc:'The snake gets a little faster with every fruit.'},
- {id:'time',short:'Time',name:'Time attack',desc:'You get 90 seconds. Score as much as you can.'},
- {id:'frenzy',short:'Frenzy',name:'Fruit frenzy',desc:'Three fruits on the board at once.'},
+ {id:'time',short:'Time',name:'Time attack',desc:`You get ${TIME_ATTACK_MS/1000} seconds. Score as much as you can.`},
+ {id:'frenzy',short:'Frenzy',name:'Fruit frenzy',desc:`${fruitsOnBoard(true)} fruits on the board at once.`},
  {id:'lucky',short:'Lucky',name:'Lucky harvest',desc:'Rare, epic and legendary fruit show up far more often.'},
  {id:'storm',short:'Sandstorm',name:'Sandstorm',desc:'A storm warning shows which way the wind will blow. Some gusts bury the board in sand so you can only see near your head. Others shove you one square sideways unless you are heading with or against the wind.'},
- {id:'mines',short:'Minefield',name:'Minefield',desc:'Mines drop after every 5 fruits, more each time, closing in from the edges. They never go away.'}
+ {id:'mines',short:'Minefield',name:'Minefield',desc:`Mines drop after every ${MINES_EVERY} fruits, more each time, closing in from the edges. They never go away.`}
 ];
 let modes={},timeLeft=0,mines=[],wave=0,boom=null,storm={phase:'idle',t:0},pushDir=null;
 for(const m of MODES)modes[m.id]=!!m.def;
@@ -23,7 +31,7 @@ try{const s=localStorage.getItem('dsnake-speed');if(s)speed=+s;
   if(m&&typeof m==='object'){for(const k in modes)if(k in m)modes[k]=!!m[k]}
   else if(localStorage.getItem('dsnake-wrap')==='1')modes.wrap=true;
 }catch(e){}
-function bestKey(){const k=MODES.filter(m=>modes[m.id]).map(m=>m.id).join('+');return k==='cacti'?'dsnake-best':'dsnake-best-'+(k||'none')}
+function bestKey(){return bestScoreKey(MODES.filter(m=>modes[m.id]).map(m=>m.id))}
 function loadBest(){try{best=+localStorage.getItem(bestKey())||0}catch(e){best=0}bestEl.textContent=best;$('mBest').textContent='Best with these modes: '+best}
 
 /* ---------- fruit drawings: g = context, (x,y) = centre, c = cell size ---------- */
@@ -32,14 +40,15 @@ function shine(g,x,y,c,rx,ry){g.fillStyle='rgba(255,255,255,.4)';g.beginPath();g
 function leaf(g,x,y,c,rot){g.save();g.translate(x,y);g.rotate(rot);g.fillStyle='#4f8a3c';g.beginPath();g.ellipse(c*.1,0,c*.12,c*.05,0,0,7);g.fill();g.restore()}
 function rad(g,x,y,c,r,a,b,d){const gr=g.createRadialGradient(x-r*.35,y-r*.35,r*.08,x,y,r);gr.addColorStop(0,a);gr.addColorStop(.6,b);gr.addColorStop(1,d);return gr}
 
-const TIERS={
- common:{name:'Common',pts:1,w:52,col:'#8a7560'},
- uncommon:{name:'Uncommon',pts:2,w:26,col:'#2f8a4f'},
- rare:{name:'Rare',pts:3,w:13,col:'#2f6fc0',glow:'70,140,230'},
- epic:{name:'Epic',pts:5,w:6.5,col:'#8a35c4',glow:'170,80,230',life:90},
- legendary:{name:'Legendary',pts:10,w:2.5,col:'#c98a00',glow:'255,200,40',life:60}
+/* how each tier looks (its rules are in rules.ts) */
+const TIER_LOOK={
+ common:{col:'#8a7560'},
+ uncommon:{col:'#2f8a4f'},
+ rare:{col:'#2f6fc0',glow:'70,140,230'},
+ epic:{col:'#8a35c4',glow:'170,80,230'},
+ legendary:{col:'#c98a00',glow:'255,200,40'}
 };
-const TW=Object.values(TIERS).reduce((s,t)=>s+t.w,0);
+const TIERS=Object.fromEntries(TIER_IDS.map(k=>[k,{...TIER_RULES[k],...TIER_LOOK[k]}]));
 function blob(g,x,y,c,r,a,b,d){g.fillStyle=rad(g,x,y,c,r,a,b,d);g.beginPath();g.arc(x,y,r,0,7);g.fill()}
 function stem(g,x,y,c,len){g.strokeStyle='#5a3418';g.lineWidth=c*.055;g.lineCap='round';g.beginPath();g.moveTo(x,y);g.lineTo(x+c*.03,y-c*len);g.stroke()}
 
@@ -167,20 +176,15 @@ const FRUITS=[
    const t=performance.now()/300;g.fillStyle='#fff';
    for(let i=0;i<3;i++){const a=t+i*2.1,sx=x+Math.cos(a)*c*.46,sy=y+Math.sin(a)*c*.46,s=c*.06;g.beginPath();g.moveTo(sx,sy-s);g.lineTo(sx+s*.3,sy);g.lineTo(sx,sy+s);g.lineTo(sx-s*.3,sy);g.fill()}}}
 ];
-const LUCK={common:.5,uncommon:.9,rare:2,epic:3,legendary:4};
-const tw=k=>TIERS[k].w*(modes.lucky?LUCK[k]:1);
 function pickFruit(){
-  const tot=Object.keys(TIERS).reduce((s,k)=>s+tw(k),0);
-  let r=Math.random()*tot,tier='common';
-  for(const k of Object.keys(TIERS)){if((r-=tw(k))<0){tier=k;break}}
+  const tier=pickTier(modes.lucky);
   const pool=FRUITS.filter(f=>f.tier===tier);
   return pool[Math.floor(Math.random()*pool.length)];
 }
 
 /* legend, grouped by rarity */
 function renderLegend(){
-  const tot=Object.keys(TIERS).reduce((s,k)=>s+tw(k),0);
-  $('fruits').innerHTML=Object.entries(TIERS).map(([k,t])=>`<section class="tier" style="--t:${t.col}"><h4><span>${t.name}</span> +${t.pts} pts · ${Math.round(tw(k)/tot*1000)/10}% chance${t.life?' · vanishes':''}</h4><ul class="fl">${
+  $('fruits').innerHTML=Object.entries(TIERS).map(([k,t])=>`<section class="tier" style="--t:${t.col}"><h4><span>${t.name}</span> +${t.points} pts · ${Math.round(tierChance(k,modes.lucky)*1000)/10}% chance${t.lifeSteps?' · vanishes':''}</h4><ul class="fl">${
     FRUITS.filter(f=>f.tier===k).map(f=>`<li><canvas data-f="${f.id}" width="72" height="72"></canvas>${f.name}</li>`).join('')}</ul></section>`).join('');
   drawLegend();
 }
@@ -205,11 +209,11 @@ const ICONS={
 };
 $('modes').innerHTML=MODES.map(m=>`<button class="mode" role="switch" data-mode="${m.id}" aria-checked="false" aria-label="${m.name}" aria-describedby="tip"><svg viewBox="0 0 40 40" aria-hidden="true">${ICONS[m.id]}</svg><span>${m.short}</span></button>`).join('');
 const SPEEDS=[
- {sp:160,name:'Calm',desc:'Slow and steady, like a turtle. Good for learning or long relaxed runs.',
+ {sp:SPEEDS_MS.calm,name:'Calm',desc:'Slow and steady, like a turtle. Good for learning or long relaxed runs.',
   icon:'<ellipse cx="20" cy="33" rx="14" ry="2.5" fill="#c9a467"/><ellipse cx="8" cy="30" rx="3" ry="2.5" fill="#7fb069"/><ellipse cx="29" cy="30" rx="3" ry="2.5" fill="#7fb069"/><ellipse cx="33" cy="22" rx="5" ry="4" fill="#7fb069"/><circle cx="34.5" cy="21" r="1.2" fill="#1d130c"/><path d="M5 29a13 13 0 0 1 26 0z" fill="#8a5a2c"/><path d="M10 28l3-7h10l3 7M18 15v6" stroke="#5e3a18" stroke-width="1.6" fill="none"/><path d="M4 28l-3 2" stroke="#7fb069" stroke-width="2.5" stroke-linecap="round"/>'},
- {sp:110,name:'Normal',desc:'The classic snake pace.',
+ {sp:SPEEDS_MS.normal,name:'Normal',desc:'The classic snake pace.',
   icon:'<ellipse cx="20" cy="34" rx="15" ry="2.5" fill="#c9a467"/><path d="M6 30c0-6 10-6 10-12s-8-6-8-10" fill="none" stroke="#2f6b4f" stroke-width="6" stroke-linecap="round"/><path d="M16 30c6 0 8-6 16-4" fill="none" stroke="#e0a02e" stroke-width="5" stroke-linecap="round"/><path d="M6 30h10" stroke="#2f6b4f" stroke-width="6" stroke-linecap="round"/><ellipse cx="8.5" cy="7.5" rx="5" ry="4.2" fill="#22513a"/><circle cx="7" cy="6" r="1.6" fill="#fff"/><circle cx="10.5" cy="6" r="1.6" fill="#fff"/><path d="M8.5 11.5v3l-1.5 1.5M8.5 14.5l1.5 1.5" stroke="#c0303a" stroke-width="1.2" fill="none" stroke-linecap="round"/>'},
- {sp:70,name:'Fast',desc:'Quick like a rabbit. You will need sharp reflexes.',
+ {sp:SPEEDS_MS.fast,name:'Fast',desc:'Quick like a rabbit. You will need sharp reflexes.',
   icon:'<ellipse cx="20" cy="34" rx="14" ry="2.5" fill="#c9a467"/><ellipse cx="18" cy="25" rx="11" ry="7" fill="#d9cbb8" stroke="#8a7560" stroke-width="1.2"/><circle cx="30" cy="19" r="5.5" fill="#d9cbb8" stroke="#8a7560" stroke-width="1.2"/><ellipse cx="29" cy="8" rx="2.2" ry="7" fill="#d9cbb8" stroke="#8a7560" stroke-width="1.2" transform="rotate(-12 29 8)"/><ellipse cx="33.5" cy="9" rx="2.2" ry="7" fill="#d9cbb8" stroke="#8a7560" stroke-width="1.2" transform="rotate(14 33.5 9)"/><ellipse cx="29" cy="8.5" rx="1" ry="4.5" fill="#f4b6c2" transform="rotate(-12 29 8)"/><circle cx="31.5" cy="18" r="1.2" fill="#1d130c"/><circle cx="35" cy="20.5" r="1" fill="#f08aa0"/><circle cx="7" cy="23" r="3" fill="#fff" stroke="#8a7560" stroke-width="1"/><path d="M2 16h6M1 21h3M3 27h4" stroke="#e0a02e" stroke-width="2" stroke-linecap="round"/>'}
 ];
 $('speeds').innerHTML=SPEEDS.map(v=>`<button class="mode" data-sp="${v.sp}" aria-pressed="false" aria-label="${v.name} speed" aria-describedby="tip"><svg viewBox="0 0 40 40" aria-hidden="true">${v.icon}</svg><span>${v.name}</span></button>`).join('');
@@ -256,10 +260,10 @@ function addFood(){
   for(let y=0;y<N;y++)for(let x=0;x<N;x++)if(!snake.some(s=>s.x===x&&s.y===y)&&!cacti.some(k=>k.x===x&&k.y===y)&&!mines.some(k=>k.x===x&&k.y===y)&&!foods.some(f=>f.x===x&&f.y===y))free.push({x,y});
   if(!free.length)return false;
   const p=free[Math.floor(Math.random()*free.length)],t=pickFruit();
-  const T=TIERS[t.tier];foods.push({...p,t,T,life:T.life||0,max:T.life||1});return true;
+  const T=TIERS[t.tier];foods.push({...p,t,T,life:T.lifeSteps||0,max:T.lifeSteps||1});return true;
 }
-function fillFoods(){const n=modes.frenzy?3:1;while(foods.length<n&&addFood());}
-function curSpeed(){return modes.speedup?Math.max(45,speed-eaten*2.5):speed}
+function fillFoods(){const n=fruitsOnBoard(modes.frenzy);while(foods.length<n&&addFood());}
+function curSpeed(){return stepTime(speed,eaten,modes.speedup)}
 
 function resize(){
   const r=cv.getBoundingClientRect(),dpr=window.devicePixelRatio||1;
@@ -272,9 +276,8 @@ function turn(d){
   if(state==='ready'||state==='over')return;
   if(state==='paused')togglePause();
   const lastDir=queue.length?queue[queue.length-1]:dir;
-  const [a,b]=DIRS[d],[c,e]=DIRS[lastDir];
-  if((a===-c&&b===-e)||d===lastDir)return;
-  if(queue.length<3)queue.push(d);
+  if(!canTurn(d,lastDir))return;
+  if(queue.length<MAX_QUEUED_TURNS)queue.push(d);
 }
 
 function step(){
@@ -284,40 +287,38 @@ function step(){
   if(pushDir){const [a,b]=DIRS[dir],[c,e]=DIRS[pushDir];
     if(a*c+b*e===0){mv=pushDir;pops.push({x:snake[0].x+.5,y:snake[0].y+.3,txt:'Whoosh!',life:1,col:'#ffe08a'})}
     pushDir=null}
-  const [dx,dy]=DIRS[mv],h=snake[0];
-  let nx=h.x+dx,ny=h.y+dy;
-  if(wrap){nx=(nx+N)%N;ny=(ny+N)%N}
-  else if(nx<0||ny<0||nx>=N||ny>=N)return die();
+  const next=nextHead(snake[0],mv,wrap);
+  if(!next)return die();
+  const nx=next.x,ny=next.y;
   const fi=foods.findIndex(f=>f.x===nx&&f.y===ny),grow=fi>=0,food=foods[fi];
   const body=grow?snake:snake.slice(0,-1);
   if(body.some(s=>s.x===nx&&s.y===ny))return die('self');
   if(cacti.some(k=>!k.dying&&k.x===nx&&k.y===ny))return die('cactus');
-  {const now=performance.now(),mi=mines.find(k=>k.x===nx&&k.y===ny&&now-k.born>MINE_ARM);if(mi){boom={x:mi.x,y:mi.y,t:now};return die('mine')}}
+  {const now=performance.now(),mi=mines.find(k=>k.x===nx&&k.y===ny&&now-k.born>MINE_ARM_MS);if(mi){boom={x:mi.x,y:mi.y,t:now};return die('mine')}}
   snake.unshift({x:nx,y:ny});
   if(grow){
-    const T=food.T,p=T.pts;score+=p;eaten++;scoreEl.textContent=score;eatFlash=T.life?1.6:1;
+    const T=food.T,p=T.points;score+=p;eaten++;scoreEl.textContent=score;eatFlash=T.lifeSteps?1.6:1;
     pops.push({x:nx+.5,y:ny+.5,txt:'+'+p,sub:T.glow?T.name:'',life:1,col:T.glow?`rgb(${T.glow})`:'#fff4e0'});
     foods.splice(fi,1);
     if(score>best){best=score;bestEl.textContent=best;save(bestKey(),best)}
     const now=performance.now();
     for(const k of cacti)if(!k.dying&&--k.left<=0){k.dying=now;pops.push({x:k.x+.5,y:k.y+.2,txt:'Gone!',life:1,col:'#bfe6a0'})}
-    if(modes.cacti&&eaten%5===0)spawnCactus(nx,ny,now);
-    if(modes.mines&&eaten%5===0)spawnMines(nx,ny,now);
+    if(modes.cacti&&isEvery(eaten,CACTUS_EVERY))spawnCactus(nx,ny,now);
+    if(modes.mines&&isEvery(eaten,MINES_EVERY))spawnMines(nx,ny,now);
     fillFoods();if(!foods.length)return win();
   }else{
     snake.pop();
-    const before=foods.length;foods=foods.filter(f=>!f.T.life||--f.life>0);if(foods.length<before)fillFoods();
+    const before=foods.length;foods=foods.filter(f=>!f.T.lifeSteps||--f.life>0);if(foods.length<before)fillFoods();
   }
 }
 
-const MINE_ARM=1000;
 function spawnMines(hx,hy,now){
   wave++;
-  const want=Math.min(2+wave,10),[dx,dy]=DIRS[dir],cand=[];
+  const want=minesForWave(wave),[dx,dy]=DIRS[dir],cand=[];
   for(let y=0;y<N;y++)for(let x=0;x<N;x++){
     if(snake.some(s=>s.x===x&&s.y===y)||cacti.some(k=>k.x===x&&k.y===y)||mines.some(k=>k.x===x&&k.y===y)||foods.some(f=>f.x===x&&f.y===y))continue;
-    if(Math.abs(x-hx)+Math.abs(y-hy)<4)continue;
-    let ahead=false;for(let i=1;i<=6;i++)if((hx+dx*i+N)%N===x&&(hy+dy*i+N)%N===y)ahead=true;
+    if(Math.abs(x-hx)+Math.abs(y-hy)<MINE_SAFE_DISTANCE)continue;
+    let ahead=false;for(let i=1;i<=MINE_SAFE_AHEAD;i++)if((hx+dx*i+N)%N===x&&(hy+dy*i+N)%N===y)ahead=true;
     if(ahead)continue;
     const d=Math.max(Math.abs(x+.5-N/2),Math.abs(y+.5-N/2))/(N/2); // 0 centre .. 1 edge
     cand.push({x,y,w:.05+d**4});
@@ -332,7 +333,7 @@ function spawnMines(hx,hy,now){
 }
 function drawMine(k,now,c){
   const age=now-k.born;if(age<0)return;
-  const x=(k.x+.5)*c,y=(k.y+.5)*c,armed=age>MINE_ARM;
+  const x=(k.x+.5)*c,y=(k.y+.5)*c,armed=age>MINE_ARM_MS;
   if(!armed){ // warning marker while it lands
     const blink=Math.floor(age/130)%2;
     ctx.strokeStyle=blink?'rgba(220,40,40,.9)':'rgba(220,40,40,.35)';ctx.lineWidth=c*.07;
@@ -356,13 +357,13 @@ function spawnCactus(hx,hy,now){
   const [dx,dy]=DIRS[dir],ok=[];
   for(let y=0;y<N;y++)for(let x=0;x<N;x++){
     if(snake.some(s=>s.x===x&&s.y===y)||cacti.some(k=>k.x===x&&k.y===y)||mines.some(k=>k.x===x&&k.y===y)||foods.some(f=>f.x===x&&f.y===y))continue;
-    if(Math.abs(x-hx)+Math.abs(y-hy)<4)continue;
-    let ahead=false;for(let i=1;i<=5;i++)if((hx+dx*i+N)%N===x&&(hy+dy*i+N)%N===y)ahead=true;
+    if(Math.abs(x-hx)+Math.abs(y-hy)<CACTUS_SAFE_DISTANCE)continue;
+    let ahead=false;for(let i=1;i<=CACTUS_SAFE_AHEAD;i++)if((hx+dx*i+N)%N===x&&(hy+dy*i+N)%N===y)ahead=true;
     if(!ahead)ok.push({x,y});
   }
   if(!ok.length)return;
   const p=ok[Math.floor(Math.random()*ok.length)];
-  cacti.push({...p,left:10,born:now,dying:0});
+  cacti.push({...p,left:CACTUS_LIFE,born:now,dying:0});
 }
 function die(why){deathBy=why||'';
   state='over';
@@ -371,11 +372,11 @@ function die(why){deathBy=why||'';
   go.textContent='Play again';ov.hidden=false;go.focus();
 }
 function win(){state='over';ovT.textContent='You filled the desert!';ovP.textContent=`Perfect run: ${score} points.`;go.textContent='Play again';ov.hidden=false;go.focus()}
-function timeUp(){state='over';ovT.textContent="Time's up!";ovP.textContent=`You ate ${eaten} fruit for ${score} point${score===1?'':'s'} in 90 seconds.`+(score>0&&score===best?' New best!':` Best: ${best}.`);go.textContent='Play again';ov.hidden=false;go.focus()}
+function timeUp(){state='over';ovT.textContent="Time's up!";ovP.textContent=`You ate ${eaten} fruit for ${score} point${score===1?'':'s'} in ${TIME_ATTACK_MS/1000} seconds.`+(score>0&&score===best?' New best!':` Best: ${best}.`);go.textContent='Play again';ov.hidden=false;go.focus()}
 function fmt(ms){const s=Math.ceil(ms/1000);return Math.floor(s/60)+':'+String(s%60).padStart(2,'0')}
 function showMenu(){state='ready';ov.hidden=true;menu.hidden=false;loadBest();$('startB').focus()}
 
-function start(){hideTip();syncOpts();reset();state='play';ov.hidden=true;menu.hidden=true;acc=0;last=performance.now();timeLeft=modes.time?90000:0;storm={phase:'idle',t:7000+Math.random()*5000};pushDir=null;$('timeBox').hidden=!modes.time;$('time').textContent=fmt(timeLeft)}
+function start(){hideTip();syncOpts();reset();state='play';ov.hidden=true;menu.hidden=true;acc=0;last=performance.now();timeLeft=modes.time?TIME_ATTACK_MS:0;storm={phase:'idle',t:STORM.firstMs+Math.random()*STORM.firstExtraMs};pushDir=null;$('timeBox').hidden=!modes.time;$('time').textContent=fmt(timeLeft)}
 function togglePause(){
   if(state==='play'){state='paused';ovT.textContent='Paused';ovP.textContent='Press Space or tap Resume. Menu takes you back to the start screen.';go.textContent='Resume';ov.hidden=false}
   else if(state==='paused'){state='play';ov.hidden=true;last=performance.now()}
@@ -486,9 +487,9 @@ function drawCactus(k,now,c){
   const dt=k.dying?now-k.dying:now-k.born;
   if(dt<600){ctx.fillStyle=`rgba(190,140,80,${.5*(1-dt/600)})`;for(let i=0;i<6;i++){const a=i*Math.PI/3,r=c*(.25+dt/600*.4);ctx.beginPath();ctx.arc(x+Math.cos(a)*r,y-c*.05+Math.sin(a)*r*.35,c*.08*(1-dt/600)+c*.02,0,7);ctx.fill()}}
   ctx.fillStyle='rgba(80,40,10,.25)';ctx.beginPath();ctx.ellipse(x+c*.06,y,c*.3*Math.max(s,.3),c*.09,0,0,7);ctx.fill();
-  ctx.save();ctx.translate(x,y);ctx.scale(Math.min(1,s*1.2)*1.25,s*1.15);cactusShape(ctx,c,k.left<=3);ctx.restore();
+  ctx.save();ctx.translate(x,y);ctx.scale(Math.min(1,s*1.2)*1.25,s*1.15);cactusShape(ctx,c,k.left<=CACTUS_ALMOST_GONE);ctx.restore();
   if(!k.dying&&s>.95){
-    const bx=x+c*.44,by=y-c*.98,low=k.left<=3;
+    const bx=x+c*.44,by=y-c*.98,low=k.left<=CACTUS_ALMOST_GONE;
     ctx.fillStyle=low?'#2f8a4f':'#fff4e0';ctx.strokeStyle='rgba(60,30,10,.35)';ctx.lineWidth=c*.04;
     ctx.beginPath();ctx.arc(bx,by,c*.24,0,7);ctx.fill();ctx.stroke();
     ctx.fillStyle=low?'#fff':'#5a2d17';ctx.textAlign='center';ctx.textBaseline='middle';
@@ -500,11 +501,11 @@ function tickStorm(dt){
   storm.t-=dt;
   if(storm.t>0)return;
   if(storm.phase==='idle'){
-    storm={phase:'warn',t:1800,dir:['left','right','up','down'][Math.floor(Math.random()*4)],type:Math.random()<.5?'blind':'push'};
+    storm={phase:'warn',t:STORM.warningMs,dir:['left','right','up','down'][Math.floor(Math.random()*4)],type:Math.random()<.5?'blind':'push'};
   }else if(storm.phase==='warn'){
-    storm.phase='gust';storm.t=storm.type==='blind'?4000:1600;storm.len=storm.t;
+    storm.phase='gust';storm.t=storm.type==='blind'?STORM.blindMs:STORM.pushMs;storm.len=storm.t;
     if(storm.type==='push')pushDir=storm.dir;
-  }else{storm={phase:'idle',t:9000+Math.random()*7000};pushDir=null}
+  }else{storm={phase:'idle',t:STORM.gapMs+Math.random()*STORM.gapExtraMs};pushDir=null}
 }
 function drawStorm(c,W){
   if(!modes.storm||storm.phase==='idle'||state==='ready')return;
@@ -548,14 +549,14 @@ function draw(){
     const now=performance.now(),bob=Math.sin(now/400)*c*.04,fx=(food.x+.5)*c,fy=(food.y+.52)*c+bob;
     const T=food.T;
     if(T.glow){
-      const R=c*(T.life?.95:.75)*(1+.08*Math.sin(now/250)),g=ctx.createRadialGradient(fx,fy,0,fx,fy,R);g.addColorStop(0,`rgba(${T.glow},.55)`);g.addColorStop(1,`rgba(${T.glow},0)`);
+      const R=c*(T.lifeSteps?.95:.75)*(1+.08*Math.sin(now/250)),g=ctx.createRadialGradient(fx,fy,0,fx,fy,R);g.addColorStop(0,`rgba(${T.glow},.55)`);g.addColorStop(1,`rgba(${T.glow},0)`);
       ctx.fillStyle=g;ctx.beginPath();ctx.arc(fx,fy,R,0,7);ctx.fill();
     }
-    if(T.life){
+    if(T.lifeSteps){
       ctx.strokeStyle=`rgba(${T.glow},.9)`;ctx.lineWidth=c*.06;ctx.lineCap='round';ctx.beginPath();
       ctx.arc(fx,fy,c*.55,-Math.PI/2,-Math.PI/2+Math.PI*2*food.life/food.max);ctx.stroke();
     }
-    if(!(T.life&&food.life<15&&Math.floor(now/120)%2))food.t.draw(ctx,fx,fy,c);
+    if(!(T.lifeSteps&&food.life<15&&Math.floor(now/120)%2))food.t.draw(ctx,fx,fy,c);
   }
   {const now=performance.now();for(const k of mines)drawMine(k,now,c);for(const k of cacti)drawCactus(k,now,c)}
   const t=state==="play"?Math.min(acc/curSpeed(),1):1,pts=points(t);
