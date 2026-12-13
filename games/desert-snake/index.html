@@ -1,0 +1,185 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Desert Snake</title>
+<meta name="claude:search" content="A classic Snake arcade game set in a sunlit desert. Steer a smoothly gliding striped snake with the arrow keys, WASD, swipes or an on-screen pad to eat seventeen fruits in five rarity tiers, from common apples and oranges to epic dragon fruit and legendary rainbow berries, each tier worth more points. Every fifth fruit sprouts a cactus obstacle that sinks away after ten more fruits, grow longer and beat your best score. A tabbed start screen explains every fruit and control, and lets you mix game modes from a row of icon buttons with hover tooltips: cactus bloom, wrap-around walls, speed up, 90-second time attack, fruit frenzy, lucky harvest, a sandstorm whose gusts blind you or shove you sideways, and a minefield that closes in from the edges. Speed is picked with turtle, snake and rabbit icons. Sandy board in a carved wooden cabinet. Also known as Nibbles or Serpent.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Rubik+Mono+One&family=Rubik:wght@400;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE: warm, playful arcade cabinet, sun-baked
+   IDEA: a carved wooden game cabinet holding a sand-tray terrarium
+   PICTURE: the board itself — dunes of sand, a striped snake, purple figs
+   COLOUR and TYPE: terracotta cabinet, sand board, deep plum accent; Rubik Mono One + Rubik
+   LAYOUT: modest title, big square board centred, score row above, controls below */
+:root{color-scheme:light dark;
+--bg:light-dark(#f3dcb8,#1d130c);--ink:light-dark(#3a2414,#f5e6cc);
+--wood:light-dark(#a4532d,#5a2d17);--wood2:light-dark(#7d3a1c,#3b1c0e);
+--sand:light-dark(#f0cf91,#c9a467);--sand2:light-dark(#e6bd78,#b58e52);
+--plum:#6b2a5a;--acc:light-dark(#2f6b4f,#7fc79c);--soft:light-dark(#7a5a40,#c8ae8c)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Rubik,system-ui,sans-serif;overflow-x:clip;
+background-image:radial-gradient(circle at 20% 0%,light-dark(#fbeed6,#2c1d12),transparent 60%)}
+button{font:inherit;cursor:pointer}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<style>
+.wrap{max-width:620px;margin:0 auto;padding:clamp(16px,4vw,36px) 14px 40px}
+h1{font:400 clamp(30px,7vw,46px)/1.05 "Rubik Mono One",Rubik,sans-serif;margin:0 0 4px;text-align:center;text-wrap:balance;color:var(--wood2)}
+:root[data-theme=dark] h1{color:#f0b37a}
+@media (prefers-color-scheme:dark){:root:not([data-theme=light]) h1{color:#f0b37a}}
+.sub{text-align:center;color:var(--soft);margin:0 0 18px;font-size:15px}
+.cab{background:linear-gradient(160deg,var(--wood),var(--wood2));border-radius:22px;padding:14px;
+box-shadow:0 18px 40px -14px rgba(60,25,5,.55),inset 0 2px 0 rgba(255,220,180,.25),inset 0 -3px 0 rgba(0,0,0,.25)}
+.hud{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:2px 6px 12px;color:#fbe6c8;flex-wrap:wrap}
+.stat{display:flex;flex-direction:column;line-height:1.1}
+.stat b{font:400 26px "Rubik Mono One",sans-serif;font-variant-numeric:tabular-nums}
+.stat span{font-size:13px;opacity:.8}
+.stat.r{text-align:right}
+.stat.m{text-align:center}.stat.m b{color:#ffe08a}.stat[hidden]{display:none}
+.btns{display:flex;gap:10px;flex-wrap:wrap;justify-content:center}
+.ghost{background:transparent;color:#fff4e0;border:2px solid rgba(255,244,224,.7);border-radius:999px;padding:10px 22px;min-height:48px;font-weight:600;font-size:16px}
+.start{position:absolute;inset:0;display:grid;grid-template-rows:auto minmax(0,1fr) auto;background:rgba(42,22,10,.88);backdrop-filter:blur(3px);color:#fff4e0}
+.start[hidden]{display:none}
+.tabs{display:flex;gap:4px;padding:10px 10px 0;overflow-x:auto}
+.tabs button{flex:1 0 auto;border:0;background:rgba(255,244,224,.14);color:#fff4e0;border-radius:10px 10px 0 0;padding:8px 10px;min-height:42px;font-size:15px;font-weight:600}
+.tabs button[aria-selected=true]{background:#fff6e8;color:#7d3a1c}
+.panes{background:#fff6e8;color:#3a2414;margin:0 10px;border-radius:0 0 12px 12px;overflow:auto;padding:4px 14px 14px;font-size:15px}
+.panes section[hidden]{display:none}
+.ph{font-size:13px;font-weight:600;color:#8a6040;margin:12px 0 6px}
+.lead{margin:10px 0 12px}.lead.small{font-size:13px;color:#7a5a40;margin-top:14px}
+.modes{display:grid;grid-template-columns:repeat(8,minmax(0,1fr));gap:8px}
+@media(max-width:560px){.modes{grid-template-columns:repeat(4,minmax(0,1fr))}}
+.speeds{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;max-width:260px}
+.mode{position:relative;display:flex;flex-direction:column;align-items:center;gap:4px;border:2px solid #e8cfa8;background:#fffdf8;border-radius:14px;padding:8px 4px 6px;color:#7a5a40;min-height:44px;transition:border-color .15s,background .15s,transform .15s}
+.mode svg{width:40px;height:40px;opacity:.55;filter:grayscale(.7);transition:opacity .15s,filter .15s}
+.mode span{font-size:12px;font-weight:600;line-height:1.15;text-align:center}
+.mode:hover{transform:translateY(-2px);border-color:#c9a57a}
+.mode[aria-pressed=true],.mode[aria-checked=true]{border-color:#2f8a4f;background:#eef8ea;color:#245a34}
+.mode[aria-pressed=true] svg,.mode[aria-checked=true] svg{opacity:1;filter:none}
+.mode[aria-pressed=true]::after,.mode[aria-checked=true]::after{content:'';position:absolute;top:-7px;right:-7px;width:20px;height:20px;border-radius:50%;background:#2f8a4f url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20'%3E%3Cpath d='M5 10.5l3 3 7-7' fill='none' stroke='white' stroke-width='2.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center/100% no-repeat;box-shadow:0 0 0 2px #fff6e8}
+.tip{position:absolute;z-index:5;width:min(240px,calc(100% - 16px));background:#3a2414;color:#fff4e0;border-radius:10px;padding:9px 12px;font-size:14px;line-height:1.35;box-shadow:0 8px 20px rgba(0,0,0,.35);pointer-events:none}
+.tip[hidden]{display:none}
+.tip b{display:block;font-size:15px;margin-bottom:2px}
+.tip em{display:block;font-style:normal;font-size:12px;margin-top:5px;color:#ffd27a}
+.panes .chip{color:#3a2414;border-color:#a4532d}.panes .chip[aria-pressed=true]{background:#a4532d;color:#fff}
+.panes .tier h4{color:#7a5a40}
+.notes{margin:14px 0 0;padding-left:18px;color:#5a4030;font-size:14px}.notes li{margin-bottom:4px}
+.obs{list-style:none;margin:12px 0 0;padding:0;display:grid;gap:14px}
+.obs li{display:grid;grid-template-columns:44px minmax(0,1fr);gap:12px;align-items:start;line-height:1.4}
+.obs canvas{width:44px;height:44px}
+.tag{display:inline-block;font-size:12px;background:#f3e2c6;color:#7d3a1c;border-radius:99px;padding:0 8px}
+.keys{border-collapse:collapse;width:100%;margin-top:10px}
+.keys th{text-align:left;font-weight:600;padding:8px 10px 8px 0;vertical-align:top;white-space:nowrap;font-size:14px}
+.keys td{padding:8px 0;border-bottom:1px solid #eedcc0}.keys th{border-bottom:1px solid #eedcc0}
+.panes kbd{border-color:#a4865f;color:#3a2414;background:#fffdf8}
+.mfoot{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 12px;flex-wrap:wrap}
+#mBest{font-size:14px;opacity:.9}
+@media(max-width:420px){.keys th{white-space:normal}.mfoot{justify-content:center}}
+.screen{position:relative;aspect-ratio:1;border-radius:12px;overflow:hidden;
+box-shadow:inset 0 0 0 3px rgba(0,0,0,.25),inset 0 6px 18px rgba(0,0,0,.25);background:var(--sand)}
+canvas{display:block;width:100%;height:100%;touch-action:none}
+.ov{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;
+text-align:center;padding:20px;background:rgba(58,30,12,.58);color:#fff4e0;backdrop-filter:blur(2px)}
+.ov[hidden]{display:none}
+.ov h2{font:400 clamp(24px,6vw,36px)/1.05 "Rubik Mono One",sans-serif;margin:0}
+.ov p{margin:0;max-width:30ch;font-size:16px}
+.big{background:#fbe6c8;color:var(--plum);border:0;border-radius:999px;padding:12px 28px;min-height:48px;font-weight:600;font-size:17px;
+box-shadow:0 4px 0 #b87c4a}
+.big:active{transform:translateY(2px);box-shadow:0 2px 0 #b87c4a}
+button:focus-visible{outline:3px solid #ffd27a;outline-offset:2px}
+</style>
+<div class="wrap">
+<h1>Desert Snake</h1>
+<p class="sub">Eat the fruit. Don't bite yourself.</p>
+<div class="cab">
+ <div class="hud">
+  <div class="stat"><b id="score">0</b><span>Score</span></div>
+  <div class="stat m" id="timeBox" hidden><b id="time">1:30</b><span>Time left</span></div>
+  <div class="stat r"><b id="best">0</b><span>Best</span></div>
+ </div>
+ <div class="screen">
+  <canvas id="cv" aria-label="Snake game board"></canvas>
+  <div class="ov" id="ov" hidden>
+   <h2 id="ovT">Paused</h2>
+   <p id="ovP"></p>
+   <div class="btns"><button class="big" id="go">Resume</button><button class="ghost" id="toMenu">Menu</button></div>
+  </div>
+  <div class="start" id="menu">
+   <div class="tabs" role="tablist" aria-label="Start menu">
+    <button role="tab" data-tab="play" aria-selected="true">Play</button>
+    <button role="tab" data-tab="fruits" aria-selected="false">Fruits</button>
+    <button role="tab" data-tab="ctrl" aria-selected="false">Controls</button>
+   </div>
+   <div class="panes">
+    <section data-pane="play">
+     <p class="ph">Game modes: tap to turn on, hover to see what each one does</p>
+     <div class="modes" id="modes"></div>
+     <p class="ph">Speed: pick one</p>
+     <div class="speeds" id="speeds" role="group" aria-label="Speed"></div>
+    </section>
+    <section data-pane="fruits" hidden>
+     <p class="lead">Every fruit makes the snake one segment longer. The rarer the fruit, the more points it's worth.</p>
+     <div class="fruits" id="fruits"></div>
+     <ul class="notes">
+      <li><b style="color:#2f6fc0">Rare</b> fruit glows blue so you can spot it.</li>
+      <li><b style="color:#8a35c4">Epic</b> and <b style="color:#c98a00">Legendary</b> fruit pulse and have a countdown ring. They blink just before they vanish, so hurry.</li>
+      <li>Eat a rare or better fruit and its tier name pops up above your points.</li>
+     </ul>
+    </section>
+    <section data-pane="ctrl" hidden>
+     <table class="keys"><tbody>
+      <tr><th>Steer</th><td><kbd>←</kbd><kbd>↑</kbd><kbd>↓</kbd><kbd>→</kbd> or <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd></td></tr>
+      <tr><th>Steer on a phone</th><td>Swipe on the board, or use the arrow pad below it</td></tr>
+      <tr><th>Pause</th><td><kbd>Space</kbd> or <kbd>P</kbd>, or the middle pad button</td></tr>
+      <tr><th>Start or restart</th><td><kbd>Enter</kbd></td></tr>
+      <tr><th>Quick turns</th><td>You can press up to 3 turns ahead and the snake will follow them in order</td></tr>
+     </tbody></table>
+    </section>
+   </div>
+   <div class="tip" id="tip" role="tooltip" hidden></div>
+   <div class="mfoot"><span id="mBest">Best with these modes: 0</span><button class="big" id="startB">Start</button></div>
+  </div>
+ </div>
+</div>
+
+<style>
+.ctl{display:flex;justify-content:center;margin-top:20px}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.row>span{font-size:14px;color:var(--soft);width:4.5em}
+.chip{border:2px solid var(--wood);background:transparent;color:var(--ink);border-radius:999px;padding:8px 14px;min-height:44px;font-size:15px}
+.chip[aria-pressed=true]{background:var(--wood);color:#fff4e0}
+.pad{display:grid;grid-template-columns:repeat(3,52px);grid-template-rows:repeat(3,52px);gap:4px}
+.pad button{border:0;border-radius:12px;background:var(--wood);color:#fff4e0;font-size:20px;box-shadow:0 3px 0 var(--wood2)}
+.pad button:active{transform:translateY(2px);box-shadow:0 1px 0 var(--wood2)}
+.pad .u{grid-area:1/2}.pad .l{grid-area:2/1}.pad .p{grid-area:2/2;font-size:15px;background:var(--plum);box-shadow:0 3px 0 #3f1636}.pad .rr{grid-area:2/3}.pad .d{grid-area:3/2}
+.help{margin-top:22px;font-size:14px;color:var(--soft);text-align:center}
+.back{position:absolute;left:10px;top:10px;padding:6px 10px;border-radius:8px;background:var(--wood);color:#fff4e0;font-size:13px;text-decoration:none}
+.back:hover{background:var(--wood2)}
+kbd{font:600 13px Rubik,sans-serif;border:1px solid var(--soft);border-bottom-width:2px;border-radius:5px;padding:1px 6px}
+.fruits{display:grid;gap:14px}
+.tier h4{margin:0 0 6px;font-size:14px;font-weight:400;color:var(--soft)}
+.tier h4 span{display:inline-block;background:var(--t);color:#fff;font-weight:600;border-radius:999px;padding:2px 10px;margin-right:4px}
+.fl{list-style:none;margin:0;padding:0;display:flex;flex-wrap:wrap;gap:6px 16px}
+.fl li{display:flex;align-items:center;gap:6px;font-size:15px}
+.fl canvas{width:34px;height:34px;flex:none}
+</style>
+<div class="ctl">
+ <div class="pad" aria-label="Direction pad">
+  <button class="u" data-d="up" aria-label="Up">▲</button>
+  <button class="l" data-d="left" aria-label="Left">◀</button>
+  <button class="p" id="pauseB" aria-label="Pause">❚❚</button>
+  <button class="rr" data-d="right" aria-label="Right">▶</button>
+  <button class="d" data-d="down" aria-label="Down">▼</button>
+ </div>
+</div>
+<p class="help"><kbd>←</kbd><kbd>↑</kbd><kbd>↓</kbd><kbd>→</kbd> or <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> steer · <kbd>Space</kbd> pause · <kbd>Enter</kbd> restart</p>
+</div>
+<a class="back" href="../../index.html">← All games</a>
+<script type="module" src="./src/main.js"></script>
+</body>
+</html>
